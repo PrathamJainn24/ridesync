@@ -31,6 +31,7 @@ async function request(method, path, body) {
 export const apiGet = (path) => request('GET', path);
 export const apiPost = (path, body) => request('POST', path, body);
 export const apiPatch = (path, body) => request('PATCH', path, body);
+export const apiDelete = (path) => request('DELETE', path);
 
 // Turns the server's validation details into { fieldName: message }, so each
 // form can show the error under the right input. Nested paths like

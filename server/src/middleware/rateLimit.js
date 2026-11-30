@@ -14,3 +14,26 @@ export const authLimiter = rateLimit({
   handler: (req, res, next) =>
     next(new ApiError(429, 'Too many attempts. Please wait 15 minutes and try again.')),
 });
+
+// Place search: 20 searches a minute per logged-in user. Runs after
+// requireAuth, so req.user is set and we can count per user, not per IP.
+export const geocodeLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user._id.toString(),
+  handler: (req, res, next) => next(new ApiError(429, 'Too many searches. Wait a minute and try again.')),
+});
+
+// Reverse geocoding and road routes: these fire as you move pins around,
+// so allow more (60 a minute per user). The real protection for the outside
+// services is the 1-per-second gate and the cache in the services.
+export const mapLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user._id.toString(),
+  handler: (req, res, next) => next(new ApiError(429, 'Too many map requests. Wait a minute and try again.')),
+});

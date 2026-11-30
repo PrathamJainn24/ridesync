@@ -31,6 +31,11 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive(),
   SMTP_USER: z.string().min(1),
   SMTP_PASS: z.string().min(1),
+
+  // Road-routing server for ride distances. The public demo server is fine for development.
+  OSRM_URL: z.url().default('https://router.project-osrm.org'),
+  // Place-name search for the map pin picker (OpenStreetMap's public server).
+  NOMINATIM_URL: z.url().default('https://nominatim.openstreetmap.org'),
 });
 
 const result = envSchema.safeParse(process.env);
