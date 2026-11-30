@@ -10,7 +10,9 @@
     "seed:stops": "node src/seed/stops.seed.js",
     "make-admin": "node src/scripts/makeAdmin.js",
     "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
-    "migrate:rides": "node src/scripts/migrateRides.js"
+    "migrate:rides": "node src/scripts/migrateRides.js",
+    "seed:test-users": "node src/scripts/seedTestUsers.js",
+    "remove-test-users": "node src/scripts/removeTestUsers.js"
   },
   "engines": {
     "node": ">=20"
