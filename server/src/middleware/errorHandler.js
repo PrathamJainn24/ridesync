@@ -24,6 +24,11 @@ export const errorHandler = (err, req, res, next) => {
     // e.g. /rides/not-a-valid-id
     statusCode = 400;
     message = `Invalid ${err.path}`;
+  } else if (err.code === 11000) {
+    // MongoDB duplicate key: a unique index (e.g. User.email) was violated.
+    // Happens if two sign-ups for the same email arrive at the same moment.
+    statusCode = 409;
+    message = `${Object.keys(err.keyValue || {}).join(', ') || 'Value'} already in use`;
   } else if (err instanceof SyntaxError && 'body' in err) {
     // Malformed JSON in the request body
     statusCode = 400;

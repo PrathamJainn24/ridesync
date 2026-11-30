@@ -1,0 +1,16 @@
+import rateLimit from 'express-rate-limit';
+import { ApiError } from '../utils/ApiError.js';
+
+// Limits each IP address to 20 auth requests per 15 minutes. That's plenty for
+// a real person but stops password guessing and email-spamming scripts.
+// (When deployed behind a proxy like Render, Phase 9 must set
+// app.set('trust proxy', 1) so the real client IP is used.)
+export const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7', // tells the client how long to wait
+  legacyHeaders: false,
+  // Send it through our error handler so the JSON shape matches other errors.
+  handler: (req, res, next) =>
+    next(new ApiError(429, 'Too many attempts. Please wait 15 minutes and try again.')),
+});

@@ -1,4 +1,5 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import apiRoutes from './routes/index.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -8,6 +9,9 @@ const app = express();
 
 // Parse JSON bodies, capped at 100kb so huge payloads are rejected.
 app.use(express.json({ limit: '100kb' }));
+
+// Reads the Cookie header into req.cookies (used for the login cookie).
+app.use(cookieParser());
 
 app.use('/api', apiRoutes);
 

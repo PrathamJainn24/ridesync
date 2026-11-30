@@ -1,11 +1,13 @@
 import { env } from './config/env.js';
 import { connectDB } from './config/db.js';
+import { checkMailer } from './services/email.service.js';
 import app from './app.js';
 
 // Connect to MongoDB first, and only then accept HTTP requests.
 async function start() {
   try {
     await connectDB();
+    checkMailer(); // not awaited: logs SMTP status without delaying startup
     app.listen(env.PORT, () => {
       console.log(`Server running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
     });
