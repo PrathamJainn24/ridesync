@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { apiGet, apiPatch } from '../api/client.js';
+import { STATUS_LABELS, BOOKING_STATUS_LABELS } from '../constants.js';
+import { formatDateTime, ratingText, routeWords, rupees, seatsText } from '../utils/format.js';
+
+// Rides you've posted, each with the seat requests on it.
+export default function MyRides() {
+  const [rides, setRides] = useState(null); // null = still loading
+  const [bookings, setBookings] = useState([]); // requests on my rides
+  const [status, setStatus] = useState(''); // '' = all statuses
+  const [error, setError] = useState('');
+
+  async function load() {
+    try {
+      const [r, b] = await Promise.all([
+        apiGet(`/api/rides/mine${status ? `?status=${status}` : ''}`),
+        apiGet('/api/bookings/incoming'),
+      ]);
+      setRides(r.rides);
+      setBookings(b.bookings);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => {
+    setRides(null);
+    setError('');
+    load();
+    // load uses status, which is the dependency
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+
+  // Run an action, then reload, so seats and statuses match the server.
+  async function act(action, confirmText) {
+    if (confirmText && !window.confirm(confirmText)) return;
+    setError('');
+    try {
+      await action();
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <section className="card wide">
+      <div className="title-row">
+        <h1>My rides</h1>
+        <Link to="/rides/new" className="button">+ Post</Link>
+      </div>
+      {error && <p className="alert error" role="alert">{error}</p>}
+
+      <label className="inline">
+        Show
+        <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">All rides</option>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </label>
+
+      {rides === null && !error && <p className="muted">Loading…</p>}
+      {rides?.length === 0 && <p className="muted">No rides here yet.</p>}
+
+      <ul className="ride-list">
+        {rides?.map((ride) => {
+          const requests = bookings.filter((b) => b.ride._id === ride._id);
+          return (
+            <li key={ride._id} className="ride-item">
+              <div className="ride-top">
+                <Link to={`/rides/${ride._id}`}><strong>{routeWords(ride)}</strong></Link>
+                <span className={`badge ${ride.status}`}>{STATUS_LABELS[ride.status]}</span>
+              </div>
+              <p className="muted">
+                {formatDateTime(ride.departureTime)} · {ride.seatsAvailable}/{ride.seatsTotal} seats free ·{' '}
+                {rupees(ride.pricePerSeat)} per seat · {ride.pricing?.distanceKm} km
+                {ride.womenOnly && ' · Women only'}
+              </p>
+              {ride.note && <p className="ride-note">{ride.note}</p>}
+
+              {requests.length > 0 && (
+                <div className="requests">
+                  <h3>Requests</h3>
+                  <ul>
+                    {requests.map((b) => (
+                      <li key={b._id}>
+                        <div>
+                          <strong>{b.rider.name}</strong> <span className="muted small">{ratingText(b.rider)}</span>
+                          <div className="small">
+                            {b.pickup.label} → {b.drop.label} · {seatsText(b.seats)} · {b.distanceKm} km ·{' '}
+                            {rupees(b.fare)}
+                          </div>
+                          <span className={`badge ${b.status}`}>{BOOKING_STATUS_LABELS[b.status]}</span>
+                        </div>
+                        <div className="button-row">
+                          {b.status === 'pending' && (
+                            <>
+                              <button type="button" className="small" onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/accept`))}>
+                                Accept
+                              </button>
+                              <button type="button" className="secondary small" onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/decline`))}>
+                                Decline
+                              </button>
+                            </>
+                          )}
+                          {b.status === 'accepted' && (
+                            <button
+                              type="button"
+                              className="secondary small"
+                              onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/cancel`), `Cancel ${b.rider.name}'s booking? Their seats become free again.`)}
+                            >
+                              Cancel booking
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {ride.status === 'scheduled' && (
+                <button
+                  type="button"
+                  className="secondary small"
+                  onClick={() => act(() => apiPatch(`/api/rides/${ride._id}/cancel`), 'Cancel this ride? All its bookings will be cancelled too.')}
+                >
+                  Cancel ride
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

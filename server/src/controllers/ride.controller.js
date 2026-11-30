@@ -1,0 +1,242 @@
+import { Ride } from '../models/Ride.js';
+import { Stop, toGeoPoint } from '../models/Stop.js';
+import { Booking } from '../models/Booking.js';
+import { Settings } from '../models/Settings.js';
+import { ApiError } from '../utils/ApiError.js';
+import { boundingBox, haversineKm } from '../utils/geo.js';
+import { quoteRide } from '../services/pricing.service.js';
+import { evaluateTrip } from '../services/trip.service.js';
+import { bboxConditions } from '../services/matching.service.js';
+import { classifyDestination, sectionFilter, canSeeWomenOnly, visibilityFilter } from '../services/feed.service.js';
+import { MAX_RIDES_PER_DAY, CLASSIFY_MAX_DISTANCE_M, FEED_PAGE_SIZE } from '../config/constants.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+// What other users may see about a driver: name and rating only (no email, no gender).
+const DRIVER_FIELDS = 'name ratingAvg ratingCount';
+
+const toPlace = ({ lat, lng, label }) => ({ label, location: toGeoPoint({ lat, lng }) });
+
+// Area and type of the saved stop nearest to the destination (see feed.service.js).
+async function classify({ lat, lng }) {
+  const point = { type: 'Point', coordinates: [lng, lat] };
+  const [nearest] = await Stop.find({
+    approved: true,
+    location: { $near: { $geometry: point, $maxDistance: CLASSIFY_MAX_DISTANCE_M } },
+  }).limit(1);
+  const distanceM = nearest ? haversineKm(point.coordinates, nearest.location.coordinates) * 1000 : null;
+  return classifyDestination(nearest ? { stop: nearest, distanceM } : null);
+}
+
+// May this user see this ride? Women-only rides are hidden from anyone who
+// isn't female, and removed rides from everyone except the poster and admins.
+function canView(user, ride) {
+  const isOwner = ride.driver._id ? ride.driver._id.equals(user._id) : ride.driver.equals(user._id);
+  if (isOwner || user.role === 'admin') return true;
+  if (ride.womenOnly && !canSeeWomenOnly(user)) return false;
+  return ride.status !== 'removed';
+}
+
+// Cancels every pending or accepted booking on a ride that is no longer happening.
+const closeBookings = (rideId, cancelledBy) =>
+  Booking.updateMany({ ride: rideId, active: true }, { $set: { status: 'cancelled', active: false, cancelledBy } });
+
+// ---------- posting ----------
+
+// POST /api/rides/quote: the composer's fare preview, plus the road route.
+export async function quote(req, res) {
+  const { quote: q, route } = await quoteRide(req.body);
+  res.json({ ok: true, quote: q, route });
+}
+
+// POST /api/rides
+export async function createRide(req, res) {
+  const { origin, destination, departureTime, seatsTotal, pricePerSeat, womenOnly, vehicleType, fuelType, mileageKmpl, note } =
+    req.body;
+
+  // Women-only rides: enforced here on the server, not just hidden in the UI.
+  if (womenOnly && !canSeeWomenOnly(req.user)) {
+    throw new ApiError(403, 'Only female users can post women-only rides');
+  }
+
+  // At most 10 posts in any 24 hours (cancelled ones count too, so cancelling
+  // and reposting can't be used to flood the feed).
+  const recent = await Ride.countDocuments({ driver: req.user._id, createdAt: { $gte: new Date(Date.now() - DAY_MS) } });
+  if (recent >= MAX_RIDES_PER_DAY) {
+    throw new ApiError(429, `You can post up to ${MAX_RIDES_PER_DAY} rides a day. Try again tomorrow.`);
+  }
+
+  // Recalculate the route and fare on the server. Never trust a price or
+  // distance sent by the client, or a modified client could bypass the cap.
+  const { quote: q, route } = await quoteRide({ origin, destination, vehicleType, fuelType, mileageKmpl, seatsTotal });
+  if (pricePerSeat > q.maxPrice) {
+    throw new ApiError(400, `Price per seat can be at most Rs ${q.maxPrice} for this route`, [
+      { location: 'body', path: 'pricePerSeat', message: `At most Rs ${q.maxPrice}` },
+    ]);
+  }
+
+  const ride = await Ride.create({
+    driver: req.user._id,
+    origin: toPlace(origin),
+    destination: toPlace(destination),
+    path: { type: 'LineString', coordinates: route.coordinates },
+    bbox: boundingBox(route.coordinates),
+    ...(await classify(destination)),
+    note,
+    departureTime,
+    seatsTotal,
+    seatsAvailable: seatsTotal, // nobody has booked yet
+    pricePerSeat,
+    womenOnly,
+    vehicleType,
+    fuelType,
+    mileageKmpl: q.mileageKmpl,
+    pricing: {
+      distanceKm: q.distanceKm,
+      durationMin: q.durationMin,
+      distanceSource: q.distanceSource,
+      fuelPricePerLitre: q.fuelPricePerLitre,
+      suggestedPrice: q.suggestedPrice,
+      maxPrice: q.maxPrice,
+    },
+  });
+
+  await ride.populate('driver', DRIVER_FIELDS);
+  res.status(201).json({ ok: true, ride });
+}
+
+// ---------- reading ----------
+
+// GET /api/rides/feed?section=today&cursor=...
+// Upcoming scheduled rides with free seats, soonest first, 10 at a time.
+//
+// Paging uses a "cursor" (the last post's departure time and id) rather than
+// page numbers: "give me posts after this one". With page numbers, a new post
+// appearing while you scroll would shift everything and show one twice.
+// The id breaks ties between rides leaving at the same minute.
+export async function feed(req, res) {
+  const { section, cursor } = req.query;
+  if (section === 'women' && !canSeeWomenOnly(req.user)) {
+    throw new ApiError(403, 'Women-only rides are only shown to female users');
+  }
+
+  const now = new Date();
+  const conditions = [
+    { status: 'scheduled', departureTime: { $gt: now }, seatsAvailable: { $gt: 0 } },
+    visibilityFilter(req.user),
+    sectionFilter(section, now),
+  ];
+  if (cursor) {
+    conditions.push({
+      $or: [{ departureTime: { $gt: cursor.time } }, { departureTime: cursor.time, _id: { $gt: cursor.id } }],
+    });
+  }
+
+  // Fetch one extra to know whether there is another page.
+  const rides = await Ride.find({ $and: conditions })
+    .sort({ departureTime: 1, _id: 1 })
+    .limit(FEED_PAGE_SIZE + 1)
+    .select('-path -bbox') // the feed doesn't draw maps
+    .populate('driver', DRIVER_FIELDS);
+
+  const page = rides.slice(0, FEED_PAGE_SIZE);
+  const last = page[page.length - 1];
+  const nextCursor = rides.length > FEED_PAGE_SIZE ? `${last.departureTime.toISOString()}_${last._id}` : null;
+  res.json({ ok: true, rides: page, nextCursor });
+}
+
+// GET /api/rides/search?pickup=lat,lng&drop=lat,lng&from&to&seats
+export async function search(req, res) {
+  const { pickup, drop, from, to, seats } = req.query;
+  const { matchRadiusM } = await Settings.getGlobal();
+  const now = new Date();
+
+  // Step 1, in MongoDB (fast, uses the status+time index): scheduled rides in
+  // the time window with enough seats, not your own, visible to you, and whose
+  // route box (grown by the radius) contains both your points.
+  const candidates = await Ride.find({
+    $and: [
+      {
+        status: 'scheduled',
+        departureTime: { $gte: from > now ? from : now, $lte: to },
+        seatsAvailable: { $gte: seats },
+        driver: { $ne: req.user._id },
+      },
+      visibilityFilter(req.user),
+      bboxConditions(pickup, matchRadiusM),
+      bboxConditions(drop, matchRadiusM),
+    ],
+  })
+    .sort({ departureTime: 1 })
+    .limit(200)
+    .populate('driver', DRIVER_FIELDS);
+
+  // Step 2, in JavaScript (exact): distance to the route line and direction.
+  const results = [];
+  for (const ride of candidates) {
+    const trip = await evaluateTrip(ride, pickup, drop, seats, matchRadiusM);
+    if (trip.matched) results.push({ ride, trip });
+  }
+  res.json({ ok: true, results, radiusM: matchRadiusM });
+}
+
+// GET /api/rides/mine?status=scheduled: only the logged-in user's posts.
+export async function myRides(req, res) {
+  const filter = { driver: req.user._id };
+  if (req.query.status) filter.status = req.query.status;
+  const rides = await Ride.find(filter).sort({ departureTime: -1 }).select('-path -bbox');
+  res.json({ ok: true, rides });
+}
+
+// GET /api/rides/:id: one post, with its route for the map.
+export async function getRide(req, res) {
+  const ride = await Ride.findById(req.params.id).select('-bbox').populate('driver', DRIVER_FIELDS);
+  // Same 404 whether it doesn't exist or you may not see it, so a hidden
+  // women-only ride doesn't reveal that it exists.
+  if (!ride || !canView(req.user, ride)) throw new ApiError(404, 'Ride not found');
+  res.json({ ok: true, ride });
+}
+
+// POST /api/rides/:id/match: check a pickup and drop before requesting.
+// Always 200; the answer says whether it matched and why not.
+export async function checkTrip(req, res) {
+  const ride = await Ride.findById(req.params.id);
+  if (!ride || !canView(req.user, ride)) throw new ApiError(404, 'Ride not found');
+  const { pickup, drop, seats } = req.body;
+  res.json({ ok: true, trip: await evaluateTrip(ride, pickup, drop, seats) });
+}
+
+// ---------- ending a ride ----------
+
+// PATCH /api/rides/:id/cancel (the poster)
+export async function cancelRide(req, res) {
+  // One atomic query that checks ownership AND status together. If another
+  // user's id is sent, nothing matches, so they can't cancel it.
+  const ride = await Ride.findOneAndUpdate(
+    { _id: req.params.id, driver: req.user._id, status: 'scheduled' },
+    { $set: { status: 'cancelled', cancelledAt: new Date() } },
+    { new: true }
+  ).select('-path -bbox');
+
+  if (!ride) {
+    // Someone else's ride gets the same 404 as a missing one.
+    const own = await Ride.exists({ _id: req.params.id, driver: req.user._id });
+    throw own ? new ApiError(409, 'Only scheduled rides can be cancelled') : new ApiError(404, 'Ride not found');
+  }
+
+  await closeBookings(ride._id, 'driver');
+  res.json({ ok: true, ride });
+}
+
+// DELETE /api/rides/:id (admin): take a post down. It's marked "removed",
+// not deleted, so its bookings still make sense in people's history.
+export async function removeRide(req, res) {
+  const ride = await Ride.findOneAndUpdate(
+    { _id: req.params.id, status: { $ne: 'removed' } },
+    { $set: { status: 'removed', removedBy: req.user._id, cancelledAt: new Date() } },
+    { new: true }
+  ).select('-path -bbox');
+  if (!ride) throw new ApiError(404, 'Ride not found or already removed');
+
+  await closeBookings(ride._id, 'system');
+  res.json({ ok: true, ride });
+}

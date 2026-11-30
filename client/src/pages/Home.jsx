@@ -1,35 +1,20 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiGet } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import Feed from './Feed.jsx';
 
+// Logged in: the ride feed. Logged out: a short welcome.
 export default function Home() {
-  const { user } = useAuth();
-  // status is one of: 'loading' | 'ok' | 'error'
-  const [status, setStatus] = useState('loading');
-
-  useEffect(() => {
-    apiGet('/api/health')
-      .then((data) => setStatus(data.ok ? 'ok' : 'error'))
-      .catch(() => setStatus('error'));
-  }, []);
+  const { user, loading } = useAuth();
+  if (loading) return <p className="muted">Loading…</p>;
+  if (user) return <Feed />;
 
   return (
-    <>
+    <section className="card">
       <h1>RideSync</h1>
-      <p>Campus carpooling for students.</p>
-
-      {user ? (
-        <p>Welcome back, {user.name}. <Link to="/profile">Go to your profile</Link>.</p>
-      ) : (
-        <p>
-          <Link to="/register">Create an account</Link> with your college email, or <Link to="/login">log in</Link>.
-        </p>
-      )}
-
-      {status === 'loading' && <p className="status">API: checking…</p>}
-      {status === 'ok' && <p className="status ok">API: OK</p>}
-      {status === 'error' && <p className="status error">API: DOWN</p>}
-    </>
+      <p>Campus carpooling for students: offer a ride or find a seat, split fuel costs, no phone numbers shared.</p>
+      <p>
+        <Link to="/register">Create an account</Link> with your college email, or <Link to="/login">log in</Link>.
+      </p>
+    </section>
   );
 }

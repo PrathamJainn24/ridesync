@@ -8,7 +8,8 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed:stops": "node src/seed/stops.seed.js",
-    "make-admin": "node src/scripts/makeAdmin.js"
+    "make-admin": "node src/scripts/makeAdmin.js",
+    "migrate:rides": "node src/scripts/migrateRides.js"
   },
   "engines": {
     "node": ">=20"

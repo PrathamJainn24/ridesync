@@ -187,3 +187,584 @@ button.secondary {
 .capitalize {
   text-transform: capitalize;
 }
+
+/* ---------- Phase 2: wider pages, rows, ride form, lists ---------- */
+
+.container {
+  max-width: 860px;
+}
+
+.card.wide {
+  max-width: 760px;
+}
+
+.navbar,
+.navbar nav {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+h2 {
+  margin-top: 1.75rem;
+  font-size: 1.15rem;
+}
+
+.small {
+  font-size: 0.875rem;
+}
+
+.align-start {
+  align-self: flex-start;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+}
+
+.row.align-end {
+  align-items: end;
+}
+
+.title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+a.button {
+  padding: 0.5rem 0.9rem;
+  color: #fff;
+  background: #0b5cad;
+  border-radius: 6px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+button.small {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.875rem;
+}
+
+button.secondary.small {
+  margin-bottom: 0;
+}
+
+button.icon {
+  padding: 0.2rem 0.5rem;
+  color: #1f2328;
+  background: #eef0f3;
+}
+
+label.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
+label.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 1rem;
+  width: fit-content;
+}
+
+fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid #e1e4e8;
+  border-radius: 8px;
+}
+
+legend {
+  padding: 0 0.4rem;
+  font-weight: 600;
+}
+
+fieldset p {
+  margin: 0;
+}
+
+/* Stop picker */
+.stop-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  padding: 0.25rem 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #1f2328;
+  background: #eef0f3;
+  border-radius: 999px;
+}
+
+.chip.selected {
+  color: #fff;
+  background: #0b5cad;
+}
+
+.stop-groups {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #e1e4e8;
+  border-radius: 6px;
+}
+
+.group-title {
+  margin: 0.6rem 0 0.25rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #59636e;
+}
+
+.stop-list,
+.route-list,
+.ride-list,
+.admin-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stop-option {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  font-weight: 400;
+  text-align: left;
+  color: #1f2328;
+  background: none;
+  border-radius: 4px;
+}
+
+.stop-option:hover:not(:disabled) {
+  background: #e8f0fa;
+}
+
+/* Ordered route: numbered with a CSS counter */
+.route-list {
+  counter-reset: stop;
+}
+
+.route-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.route-list li::before {
+  counter-increment: stop;
+  content: counter(stop) '.';
+  min-width: 1.5rem;
+  color: #59636e;
+}
+
+.route-list li > span:first-child {
+  flex: 1;
+}
+
+.route-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.quote {
+  padding: 0.75rem;
+  background: #f6f8fa;
+  border-radius: 6px;
+}
+
+.quote p {
+  margin: 0.15rem 0;
+}
+
+/* My rides and admin lists */
+.ride-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.ride-item p {
+  margin: 0;
+}
+
+.ride-item .secondary {
+  align-self: flex-start;
+}
+
+.ride-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.admin-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.admin-list li > form {
+  flex: 1;
+}
+
+.stop-form {
+  margin-bottom: 1rem;
+}
+
+.badge {
+  padding: 0.15rem 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #eef0f3;
+  border-radius: 999px;
+}
+
+.badge.scheduled {
+  color: #0b5cad;
+  background: #e8f0fa;
+}
+
+.badge.active {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.badge.completed {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.badge.cancelled {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+/* ---------- Map pin picker (StopForm) ---------- */
+.stop-form fieldset.location {
+  margin: 0.5rem 0 1rem;
+  padding: 0.75rem;
+  border: 1px solid #d8dce2;
+  border-radius: 8px;
+}
+
+.stop-form legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.pin-map {
+  height: 320px;
+  margin-top: 0.5rem;
+  border-radius: 8px;
+  cursor: crosshair; /* hint that clicking drops a pin */
+}
+
+.place-search .search-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.place-search .search-row input {
+  flex: 1;
+}
+
+.place-results {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-results .stop-option {
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+/* ---------- Add a place: "Did you mean?" ---------- */
+.nearby-prompt {
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+}
+
+.nearby-prompt h3 {
+  margin: 0 0 0.25rem;
+}
+
+/* ---------- Phase 3: feed, map pages, bookings ---------- */
+
+/* Map pages need more room than forms. */
+.container {
+  max-width: 1100px;
+}
+
+a.button.secondary {
+  color: #0b5cad;
+  background: #e8f0fa;
+}
+
+/* Feed */
+.feed {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 1rem 0;
+  overflow-x: auto; /* scroll sideways on narrow phones */
+  border-bottom: 1px solid #d8dce2;
+}
+
+.tab {
+  padding: 0.5rem 0.8rem;
+  color: #475569;
+  white-space: nowrap;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+}
+
+.tab.selected {
+  color: #0b5cad;
+  border-bottom-color: #0b5cad;
+}
+
+.ride-cards {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ride-card {
+  padding: 0.9rem 1rem;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 10px;
+}
+
+.ride-card.selected {
+  border-color: #16a34a;
+  box-shadow: 0 0 0 2px #bbf7d0;
+}
+
+.ride-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ride-card-route {
+  display: block;
+  margin: 0.35rem 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.ride-card-route:hover {
+  color: #0b5cad;
+}
+
+.ride-card p {
+  margin: 0.25rem 0;
+}
+
+/* The note keeps the line breaks the poster typed. */
+.ride-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ride-card-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+.load-more {
+  display: block;
+  margin: 1rem auto;
+}
+
+.badge.women {
+  color: #9d174d;
+  background: #fce7f3;
+}
+
+.badge.yours {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.badge.removed,
+.badge.declined {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.badge.pending {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.badge.accepted {
+  color: #166534;
+  background: #dcfce7;
+}
+
+/* Map pages: map on the left, controls on the right; stacked on phones. */
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 800px) {
+  .map-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ride-map {
+  height: 460px;
+  border-radius: 10px;
+}
+
+.ride-map.pickable {
+  cursor: crosshair; /* hint that clicking sets a point */
+}
+
+.side-column {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* Pickup / drop editor */
+.trip-points {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.trip-point {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem;
+  border: 1px solid #e2e5ea;
+  border-radius: 8px;
+}
+
+.trip-point.active {
+  border-color: #0b5cad;
+  box-shadow: 0 0 0 2px #e8f0fa;
+}
+
+.point-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+}
+
+.dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #94a3b8;
+}
+
+.dot.pickup {
+  background: #16a34a;
+}
+
+.dot.drop {
+  background: #dc2626;
+}
+
+.popular-places summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.request-panel {
+  margin-top: 1rem;
+}
+
+.result-list {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+}
+
+/* Requests under each ride on My rides */
+.requests ul {
+  padding: 0;
+  list-style: none;
+}
+
+.requests li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid #eef0f3;
+}
+
+.ride-form textarea {
+  width: 100%;
+  font: inherit;
+}
