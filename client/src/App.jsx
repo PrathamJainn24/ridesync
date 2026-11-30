@@ -7,6 +7,16 @@ import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import VerifyEmail from './pages/VerifyEmail.jsx';
 import Profile from './pages/Profile.jsx';
+import PostRide from './pages/PostRide.jsx';
+import MyRides from './pages/MyRides.jsx';
+import RideDetail from './pages/RideDetail.jsx';
+import SearchRides from './pages/SearchRides.jsx';
+import MyBookings from './pages/MyBookings.jsx';
+import AddPlace from './pages/AddPlace.jsx';
+import Admin from './pages/Admin.jsx';
+
+// Shorthand for pages that need a logged-in user (and optionally a role).
+const protect = (page, role) => <ProtectedRoute role={role}>{page}</ProtectedRoute>;
 
 export default function App() {
   return (
@@ -15,19 +25,21 @@ export default function App() {
         <NavBar />
         <main className="container">
           <Routes>
+            {/* Home: the ride feed when logged in, a welcome page otherwise */}
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             {/* The link in the verification email points here */}
             <Route path="/verify-email" element={<VerifyEmail />} />
-            <Route
-              path="/profile"
-              element={
-                <ProtectedRoute>
-                  <Profile />
-                </ProtectedRoute>
-              }
-            />
+            <Route path="/profile" element={protect(<Profile />)} />
+            <Route path="/rides/new" element={protect(<PostRide />)} />
+            <Route path="/rides/mine" element={protect(<MyRides />)} />
+            {/* React Router prefers exact paths like /rides/new over /rides/:id */}
+            <Route path="/rides/:id" element={protect(<RideDetail />)} />
+            <Route path="/search" element={protect(<SearchRides />)} />
+            <Route path="/bookings" element={protect(<MyBookings />)} />
+            <Route path="/places/new" element={protect(<AddPlace />)} />
+            <Route path="/admin" element={protect(<Admin />, 'admin')} />
             <Route path="*" element={<p>Page not found.</p>} />
           </Routes>
         </main>

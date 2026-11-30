@@ -16,6 +16,14 @@ export default function NavBar() {
       <nav>
         {user ? (
           <>
+            {/* "end": only highlight Feed on exactly "/", not on every page */}
+            <NavLink to="/" end>Feed</NavLink>
+            <NavLink to="/search">Search on map</NavLink>
+            <NavLink to="/rides/new">+ Post</NavLink>
+            <NavLink to="/rides/mine">My rides</NavLink>
+            <NavLink to="/bookings">My bookings</NavLink>
+            <NavLink to="/places/new">Add a place</NavLink>
+            {user.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
             <NavLink to="/profile">{user.name}</NavLink>
             <button type="button" className="link-button" onClick={handleLogout}>Log out</button>
           </>

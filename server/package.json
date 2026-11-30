@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "seed:stops": "node src/seed/stops.seed.js",
     "make-admin": "node src/scripts/makeAdmin.js",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
     "migrate:rides": "node src/scripts/migrateRides.js"
   },
   "engines": {

@@ -35,31 +35,62 @@ Total: about 6 to 7 weeks, working solo or in a pair. Every phase ends with a **
 
 ---
 
-## Phase 2: Stops and Ride Posting (Week 1-2)
-**Goal:** Drivers can publish rides along fixed campus and city stops.
+## Phase 2: Places, Maps and Pricing (Week 1-2)
+**Goal:** A shared map of campus places, a map pin picker, and a fair fuel-based fare.
 
-- [ ] `Stop` model with GeoJSON `location` and a `2dsphere` index
-- [ ] `seed/stops.seed.js` with 10 to 20 real stops near your campus
-- [ ] `Ride` model: driver, ordered `route[]`, departureTime, seatsTotal, seatsAvailable, pricePerSeat, womenOnly, status
-- [ ] Endpoints: `GET /stops`, `POST /rides`, `GET /rides/mine`, `PATCH /rides/:id/cancel`
-- [ ] `pricing.service.js`: suggested fare = distance x fuel cost / (seats + 1), with a cap
-- [ ] React: `StopPicker`, `RideForm` (ordered stop selection, time, seats, suggested price), MyRides page
+- [ ] `Stop` model (shown as "popular places"): name, area, type (college, campus_area, hangout, food, transport_hub, landmark, residence, shop), optional `aliases[]`, GeoJSON `location` with a `2dsphere` index, `approved` (= visible), `createdBy`
+- [ ] `seed/stops.seed.js` with real stops near campus, coordinates looked up on OpenStreetMap (never guessed)
+- [ ] **Instant stops:** any logged-in student can add a place (`POST /stops`) and use it immediately; there is no approval queue
+  - Map pin picker (Leaflet, OSM tiles) with click-to-drop, drag, typed or pasted coordinates, "use my location", and a place-name search through the server (`GET /geocode/search`: Nominatim, 1 request/s, cached)
+  - **Nearby check:** a `$near` query on the 2dsphere index finds visible stops within 75 m of the new pin; the server returns them with a 409, and the client asks "Did you mean X?" (use X, or create anyway with `ignoreNearby`)
+  - Safeguards: at most 10 new stops per student per 24 hours (admins exempt), coordinates inside `SERVICE_AREA`, name 2 to 80 characters, names unique (ignoring case) among visible stops
+- [ ] Admin cleanup (no approvals): edit, **hide** (`approved: false`) and delete stops. Rides store their own copy of each place, so hiding or deleting a stop never affects a ride
+- [ ] `Settings` model (admin-editable): petrol and diesel prices, `matchRadiusM` (default 500 m)
+- [ ] `pricing.service.js`: suggested fare = road distance x (fuel price / mileage) / (seats + 1), capped at 120%
 
-**Checkpoint:** post a ride and see it in "My Rides".
+**Checkpoint:** add a place on the map; it is instantly a quick pick for everyone.
 
 ---
 
-## Phase 3: Search, Matching and Bookings (Week 2-3)
-**Goal:** Riders find matching rides and book seats safely.
+## Phase 3: Ride Feed, Map Posting, Matching and Bookings (Week 2-3)
+**Goal:** A tweet-style feed of ride offers; anyone can offer a ride or request a seat, and seats are never double-booked.
 
-- [ ] `matching.service.js`: board stop before drop stop in `route`, time window, seats > 0, sort by time and driver rating
-- [ ] `Booking` model and flow: request, accept or decline, cancel
-- [ ] **Atomic seat handling:** `findOneAndUpdate({ _id, seatsAvailable: { $gt: 0 } }, { $inc: { seatsAvailable: -1 } })`
-- [ ] Prevent duplicate bookings by the same rider on the same ride
-- [ ] React: SearchRides with `SearchFilters`, `RideCard`, RideDetails, MyBookings
-- [ ] Jest and Supertest: matching logic tests, plus a concurrency test with two simultaneous bookings for one seat
+There are no driver or rider roles: any verified user can do both. Out of scope for now: "I need a ride" requests, notifications, live tracking, chat and settling up after the ride.
 
-**Checkpoint:** two accounts, where one posts and the other searches, requests and gets accepted.
+**Ride posts (offers)**
+- [ ] `Ride`: `driver` (whoever posted it), `origin` and `destination` as free map points, each `{ label, location }` with the label from reverse geocoding (`GET /geocode/reverse`, which uses a saved stop's name within 75 m and Nominatim otherwise). Saved stops are optional "popular places" quick picks
+- [ ] `note`: plain text, up to 280 characters after trimming, always rendered as text (never HTML)
+- [ ] Road route from OSRM (`GET /geocode/route`: geometry, distance, duration; cached, 1 request/s). On posting, the simplified geometry (Ramer-Douglas-Peucker, 15 m) is stored as a GeoJSON `LineString` in `path`, with its bounding box in `bbox`
+- [ ] Classification at posting time: the nearest saved stop (within 3 km) gives `destinationArea` and `destinationType`, so feed tabs filter on stored fields
+- [ ] At most 10 posts per user per 24 hours; an admin can remove any post (status `removed`, bookings cancelled)
+- [ ] Existing rides from the old stop-list design are converted by `npm run migrate:rides`
+
+**Feed (home page)**
+- [ ] Cards like tweets: poster name and rating, route in words ("Tiger Circle → Mangaluru Airport"), departure, seats left, fare, note, and Request seat (or "Yours")
+- [ ] Tabs: All upcoming, Today, Tomorrow (India calendar days, UTC+5:30), Airport and stations, To Udupi, Around Manipal, Women-only
+- [ ] Only future, scheduled rides with free seats, soonest first, with "Load more" using a cursor (last departure time + id), so new posts never cause repeats
+- [ ] A post's detail page draws its route on a Leaflet map
+
+**Posting (map composer)**
+- [ ] Pickup and drop pins (current location by default, place search, popular places, click-to-drop), the road line, distance and duration, time, seats, vehicle, suggested fare (capped at 120%) and the note. Women-only is offered to female users
+
+**Matching and search on the map**
+- [ ] `matching.service.js` (pure, unit-tested): a ride matches when the rider's pickup and drop are both within `Settings.matchRadiusM` of the ride's `path`, and the pickup comes **before** the drop along it. Distances use a flat local projection: point-to-segment distance for "how far", and the distance along the line for "which comes first"
+- [ ] Search prefilters in MongoDB (scheduled, time window, enough free seats, not your own ride, women-only visibility, and the route's `bbox` grown by the radius must contain both points), then runs the exact maths in JavaScript
+- [ ] Each result returns the matched segment (length and coordinates, highlighted on the map) and the rider's fare
+- [ ] **Rider fare:** the segment's share of the road distance through the same fuel formula, at the driver's price level, never above 120% of the segment's suggested fare or above the full price. A fixed quote; nothing is paid in the app
+
+**Bookings**
+- [ ] `Booking`: ride, rider, pickup and drop (with labels), seats, matched distance, fare, status (pending, accepted, declined, cancelled)
+- [ ] Requesting from a card defaults to the ride's own start and end; the rider can move pickup and drop on the map, and the server checks the match again on every request
+- [ ] Rules: you can't book your own ride; one active (pending or accepted) booking per rider per ride, enforced by a partial unique index
+- [ ] **Atomic seats:** accepting runs `findOneAndUpdate({ _id, status: 'scheduled', seatsAvailable: { $gte: seats } }, { $inc: { seatsAvailable: -seats } })`, then marks the booking accepted only if it is still pending (undoing the seat change if not). Cancelling an accepted booking returns its seats; the status change guarantees this happens once
+- [ ] Either side can cancel; the driver accepts or declines. Cancelling or removing a ride cancels its active bookings
+- [ ] **Women-only on the server:** hidden from non-female users in the feed, tab, detail page and search, and booking is refused
+- [ ] Pages: Feed, Search on map, + Post, ride detail, My rides (with incoming requests: Accept, Decline), My bookings
+- [ ] Tests (`npm test`, Node's built-in runner): matching maths (radius edges, direction, segments), section classification and India-day boundaries, rider fare, booking rules, women-only enforcement, and the concurrency case (two accepts for the last seat at once: exactly one succeeds)
+
+**Checkpoint:** two accounts, where one posts and the other finds the ride on the map, requests part of the route and gets accepted.
 
 ---
 
@@ -85,7 +116,7 @@ Total: about 6 to 7 weeks, working solo or in a pair. Every phase ends with a **
 - [ ] `tracking.socket.js`: driver emits `driver:location`, accepted riders receive it
 - [ ] Ride lifecycle: `scheduled`, `active`, `completed`, with start and end buttons
 - [ ] `MapView`, `LiveMarker` (Leaflet and OSM tiles)
-- [ ] `osrm.service.js` and `RoutePolyline` for real road routes between stops
+- [ ] Show the driver's live position on the ride's stored route (the route line and OSRM service already exist from Phase 3)
 - [ ] Cleanup on disconnect and when the ride ends
 
 **Checkpoint:** the driver walks around with a phone and the rider's map follows.
@@ -97,7 +128,7 @@ Total: about 6 to 7 weeks, working solo or in a pair. Every phase ends with a **
 
 - [ ] `Rating` model, rate after a completed ride (once per pair per ride), update `ratingAvg`
 - [ ] Recurring rides: store a recurrence rule, `recurringRides.job.js` (node-cron) generates next-day instances
-- [ ] Women-only rides: enforced **on the server** in search and booking, not only hidden in the UI
+- [ ] Women-only rides: already enforced on the server since Phase 3 (feed, search, detail, booking); extend the same rule to recurring rides
 - [ ] Cost-split display on RideDetails
 
 **Checkpoint:** a daily 8:30 AM commute auto-appears each morning.
@@ -147,12 +178,13 @@ Total: about 6 to 7 weeks, working solo or in a pair. Every phase ends with a **
 
 ## Viva Cheat Sheet
 1. **Double-booking prevention:** atomic conditional update on `seatsAvailable`.
-2. **Matching:** array-index comparison of board and drop stops, plus time window and seat checks.
-3. **Live tracking:** throttled geolocation, socket rooms, cleanup on disconnect.
-4. **Why chat instead of calls:** privacy and zero cost, with quick replies for speed.
-5. **Women-only enforcement:** server-side checks in both search and booking.
-6. **Share link security:** signed, expiring, read-only token.
-7. **Scaling idea:** Redis adapter for Socket.io across instances, and a GeoJSON index for stop lookups.
+2. **Matching:** the rider's pickup and drop must each be within the match radius of the ride's route line (point-to-segment distance), and the pickup must come first along the line. A bounding-box prefilter in MongoDB keeps the exact maths to a few candidates.
+3. **Instant places without duplicates:** a `$near` query on the 2dsphere index finds stops within 75 m and asks "Did you mean X?", and a per-user daily limit stops spam. Rides copy each place's label and point, so hiding or deleting a stop never breaks a ride.
+4. **Live tracking:** throttled geolocation, socket rooms, cleanup on disconnect.
+5. **Why chat instead of calls:** privacy and zero cost, with quick replies for speed.
+6. **Women-only enforcement:** server-side checks in the feed, search, detail page and booking.
+7. **Share link security:** signed, expiring, read-only token.
+8. **Scaling idea:** Redis adapter for Socket.io across instances, and a GeoJSON index for stop lookups.
 
 ## If Time Runs Short, Cut in This Order
 1. Analytics charts
