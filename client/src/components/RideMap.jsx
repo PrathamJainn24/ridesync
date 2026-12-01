@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Polyline, CircleMarker, Tooltip, useMap, useMa
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { OSM_TILES, OSM_CREDIT, areaBounds, toLatLngs, round5 } from './mapConfig.js';
+import DriverMarker from './DriverMarker.jsx';
 
 // A map that shows a ride: its route line, an optional highlighted part
 // (the rider's matched segment), and labelled pins.
@@ -12,7 +13,9 @@ import { OSM_TILES, OSM_CREDIT, areaBounds, toLatLngs, round5 } from './mapConfi
 //   highlight  part of the route as [[lng, lat], ...] (green, drawn on top)
 //   markers    [{ lat, lng, label, color }]
 //   onPick     optional; called with { lat, lng } when the map is clicked
-export default function RideMap({ mapInfo, line, highlight, markers = [], onPick }) {
+//   driver     optional { lat, lng }: the live driver marker (animated). It is
+//              not used for zooming, so the map doesn't jump on every update.
+export default function RideMap({ mapInfo, line, highlight, markers = [], onPick, driver }) {
   const bounds = areaBounds(mapInfo.serviceArea);
 
   // Everything that should be in view, for zooming the map to fit.
@@ -41,6 +44,7 @@ export default function RideMap({ mapInfo, line, highlight, markers = [], onPick
           <Tooltip permanent direction="top" offset={[0, -8]}>{m.label}</Tooltip>
         </CircleMarker>
       ))}
+      {driver && <DriverMarker position={driver} />}
       {onPick && <ClickToPick bounds={bounds} onPick={onPick} />}
       <FitToPoints points={points} />
     </MapContainer>

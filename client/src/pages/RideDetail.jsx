@@ -7,6 +7,8 @@ import { STATUS_LABELS } from '../constants.js';
 import { formatDateTime, formatDuration, placeToPoint, ratingText, routeWords, rupees, seatsText } from '../utils/format.js';
 import RideMap from '../components/RideMap.jsx';
 import TripPointsEditor, { tripMarkers } from '../components/TripPointsEditor.jsx';
+import DriverControls from '../components/DriverControls.jsx';
+import { useLocationSharing } from '../hooks/useLocationSharing.js';
 
 // One ride post: details, its route on a map, and requesting a seat.
 export default function RideDetail() {
@@ -19,6 +21,9 @@ export default function RideDetail() {
   const [stops, setStops] = useState([]);
   const [mapInfo, setMapInfo] = useState(null);
   const [error, setError] = useState('');
+  // The owner's location sharing. Hooks must run on every render, so it's
+  // created here for everyone, but it only does anything once started.
+  const sharing = useLocationSharing(id);
 
   useEffect(() => {
     Promise.all([apiGet(`/api/rides/${id}`), apiGet('/api/stops')])
@@ -54,7 +59,13 @@ export default function RideDetail() {
           {/* The request panel draws its own map (with the rider's pins);
               everyone else sees just the route. */}
           {mine || !open ? (
-            <RideMap mapInfo={mapInfo} line={ride.path.coordinates} markers={rideMarkers(ride)} />
+            <RideMap
+              mapInfo={mapInfo}
+              line={ride.path.coordinates}
+              markers={rideMarkers(ride)}
+              // The owner sees their own shared position while the ride is active.
+              driver={mine && ride.status === 'active' ? sharing.position : null}
+            />
           ) : (
             <RequestSeat ride={ride} stops={stops} mapInfo={mapInfo} />
           )}
@@ -81,6 +92,7 @@ export default function RideDetail() {
             {ride.status !== 'scheduled' && <p className={`badge ${ride.status}`}>{STATUS_LABELS[ride.status]}</p>}
           </article>
 
+          {mine && <DriverControls ride={ride} onRideChange={setRide} sharing={sharing} />}
           {mine && (
             <p>
               Requests for this ride are on <Link to="/rides/mine">My rides</Link>.

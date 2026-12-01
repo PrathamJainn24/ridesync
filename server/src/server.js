@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { checkMailer } from './services/email.service.js';
 import { initSocket } from './socket/index.js';
+import { registerTrackingHandlers } from './socket/tracking.js';
 import app from './app.js';
 
 // Connect to MongoDB first, and only then accept HTTP requests.
@@ -14,7 +15,10 @@ async function start() {
     // One HTTP server for both: Express handles /api, and Socket.io
     // handles /socket.io (including the upgrade to a WebSocket).
     const server = http.createServer(app);
-    initSocket(server);
+    const io = initSocket(server);
+    // Live tracking events, added to every connection. Registered here
+    // rather than inside socket/index.js to avoid a circular import.
+    io.on('connection', registerTrackingHandlers);
     server.listen(env.PORT, () => {
       console.log(`Server running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
     });

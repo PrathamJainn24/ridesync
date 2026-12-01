@@ -31,6 +31,7 @@ router.post(
   validate({ params: idParamSchema, body: messageSchema }),
   asyncHandler(chat.sendMessage)
 );
+router.get('/:id/live', validate({ params: idParamSchema }), asyncHandler(bookings.liveBooking));
 router.patch('/:id/messages/read', validate({ params: idParamSchema }), asyncHandler(chat.markRead));
 
 export default router;

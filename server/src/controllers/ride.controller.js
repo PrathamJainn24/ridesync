@@ -10,6 +10,8 @@ import { notify, indiaTime } from '../services/notification.service.js';
 import { bboxConditions } from '../services/matching.service.js';
 import { classifyDestination, sectionFilter, canSeeWomenOnly, visibilityFilter } from '../services/feed.service.js';
 import { MAX_RIDES_PER_DAY, CLASSIFY_MAX_DISTANCE_M, FEED_PAGE_SIZE, START_EARLY_MS, START_LATE_MS } from '../config/constants.js';
+import { clearLastLocation } from '../services/tracking.service.js';
+import { emitToRide } from '../socket/index.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // What other users may see about a driver: name and rating only (no email, no gender).
@@ -251,6 +253,9 @@ export async function removeRide(req, res) {
   if (!ride) throw new ApiError(404, 'Ride not found or already removed');
 
   await closeBookings(ride, 'system');
+  // If it was in progress, stop live tracking and forget the last position.
+  clearLastLocation(ride._id);
+  emitToRide(ride._id, 'ride:status', { rideId: ride._id, status: 'removed' });
   res.json({ ok: true, ride });
 }
 
@@ -296,6 +301,7 @@ export async function startRide(req, res) {
       link: `/bookings/${b._id}/live`,
     });
   }
+  emitToRide(ride._id, 'ride:status', { rideId: ride._id, status: 'active' });
   res.json({ ok: true, ride });
 }
 
@@ -311,6 +317,10 @@ export async function endRide(req, res) {
     const own = await Ride.exists({ _id: req.params.id, driver: req.user._id });
     throw own ? new ApiError(409, 'Only a ride in progress can be ended') : new ApiError(404, 'Ride not found');
   }
+
+  // Live tracking stops, and the last position is deleted.
+  clearLastLocation(ride._id);
+  emitToRide(ride._id, 'ride:status', { rideId: ride._id, status: 'completed' });
 
   // Requests the driver never answered can't happen any more: cancel them,
   // and tell each of those riders.

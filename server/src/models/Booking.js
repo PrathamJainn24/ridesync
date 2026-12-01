@@ -35,6 +35,9 @@ const bookingSchema = new mongoose.Schema(
     // true while pending or accepted. Exists only for the unique index below.
     active: { type: Boolean, default: true },
     cancelledBy: { type: String, enum: ['rider', 'driver', 'system'] },
+    // When "Your driver is nearby" was sent (null = not yet). Set with an
+    // atomic update, so it is sent at most once per booking.
+    nearbyNotifiedAt: { type: Date, default: null },
   },
   { timestamps: true, toJSON: { versionKey: false } }
 );

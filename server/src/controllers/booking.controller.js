@@ -5,6 +5,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { evaluateTrip } from '../services/trip.service.js';
 import { canSeeWomenOnly } from '../services/feed.service.js';
 import { notify } from '../services/notification.service.js';
+import { getLastLocation } from '../services/tracking.service.js';
 
 const PERSON_FIELDS = 'name ratingAvg ratingCount'; // what each side sees about the other
 const toPlace = ({ lat, lng, label }) => ({ label, location: toGeoPoint({ lat, lng }) });
@@ -189,4 +190,25 @@ export async function incomingBookings(req, res) {
     .populate('rider', PERSON_FIELDS)
     .populate('ride', 'origin destination departureTime seatsAvailable seatsTotal status');
   res.json({ ok: true, bookings });
+}
+
+// GET /api/bookings/:id/live: what the rider's live page needs. Only the
+// booking's rider, and only once the driver has accepted it.
+// (The live updates themselves come over the socket: 'ride:watch'.)
+export async function liveBooking(req, res) {
+  const booking = await Booking.findById(req.params.id).populate({
+    path: 'ride',
+    select: 'driver status origin destination departureTime startedAt path pricing',
+    populate: { path: 'driver', select: 'name' }, // name only
+  });
+  if (!booking?.ride || !booking.rider.equals(req.user._id)) throw new ApiError(404, 'Booking not found');
+  if (booking.status !== 'accepted') {
+    throw new ApiError(403, 'Live tracking is available once the driver accepts your request');
+  }
+  res.json({
+    ok: true,
+    booking: { _id: booking._id, pickup: booking.pickup, drop: booking.drop, seats: booking.seats, status: booking.status },
+    ride: booking.ride,
+    last: booking.ride.status === 'active' ? getLastLocation(booking.ride._id) : null,
+  });
 }

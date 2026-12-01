@@ -972,3 +972,62 @@ a.ride-card-route:hover {
 .chat-button .count {
   margin-left: 0.4rem;
 }
+
+/* ---------- Phase 5: ride lifecycle and live tracking ---------- */
+
+a.button.small {
+  padding: 0.3rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.alert.warn {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+button.danger {
+  color: #fff;
+  background: #b91c1c;
+}
+
+.driver-controls {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 10px;
+}
+
+.driver-controls h2 {
+  margin: 0;
+}
+
+/* Dev-only simulator: dashed border so it never looks like a real feature. */
+.dev-simulator {
+  padding: 0.6rem 0.8rem;
+  border: 2px dashed #a855f7;
+  border-radius: 8px;
+}
+
+.dev-simulator legend {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #7e22ce;
+}
+
+.live-status {
+  padding: 0.9rem 1rem;
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 10px;
+}
+
+.live-status p {
+  margin: 0.25rem 0;
+}
+
+.live-distance {
+  font-size: 1.4rem;
+  font-weight: 700;
+}

@@ -17,6 +17,7 @@ let io = null; // set by initSocket; null in scripts and when no server is runni
 
 export const userRoom = (id) => `user:${id}`;
 export const bookingRoom = (id) => `booking:${id}`;
+export const rideRoom = (id) => `ride:${id}`; // live tracking (see socket/tracking.js)
 
 export function initSocket(httpServer) {
   // serveClient: false -> the browser gets the client library from npm (Vite), not from us.
@@ -72,6 +73,10 @@ export function emitToUser(userId, event, data) {
 
 export function emitToBooking(bookingId, event, data) {
   io?.to(bookingRoom(bookingId.toString())).emit(event, data);
+}
+
+export function emitToRide(rideId, event, data) {
+  io?.to(rideRoom(rideId.toString())).emit(event, data);
 }
 
 // Does this user have this booking's chat open right now (in any tab)?
