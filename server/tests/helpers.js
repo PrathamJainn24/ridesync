@@ -80,6 +80,15 @@ export function collectEvents(socket, event, ms = 800) {
 export const joinBooking = (socket, bookingId) =>
   new Promise((resolve) => socket.emit('booking:join', bookingId, resolve));
 
+// Sends a socket event and resolves with the server's acknowledgement.
+export const emitWithAck = (socket, event, payload) => new Promise((resolve) => socket.emit(event, payload, resolve));
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Moves a ride's departure time straight in the database. The API (rightly)
+// refuses to post rides in the past, but the start-window tests need them.
+export const setDeparture = (rideId, date) => Ride.updateOne({ _id: rideId }, { $set: { departureTime: date } });
+
 const runId = crypto.randomBytes(3).toString('hex'); // keeps parallel runs apart
 const created = []; // ids of users made by this test file
 

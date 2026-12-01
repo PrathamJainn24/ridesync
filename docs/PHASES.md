@@ -121,17 +121,30 @@ There are no driver or rider roles: any verified user can do both. Out of scope 
 
 ---
 
-## Phase 5: Live Tracking and Maps (Week 4)
-**Goal:** Riders see the driver moving on a map.
+## Phase 5: Ride Lifecycle and Live Tracking (Week 4)
+**Goal:** Riders see the driver moving on a map, without any location history being kept.
 
-- [ ] `useGeolocation` hook with throttling (one update per 5 seconds)
-- [ ] `tracking.socket.js`: driver emits `driver:location`, accepted riders receive it
-- [ ] Ride lifecycle: `scheduled`, `active`, `completed`, with start and end buttons
-- [ ] `MapView`, `LiveMarker` (Leaflet and OSM tiles)
-- [ ] Show the driver's live position on the ride's stored route (the route line and OSRM service already exist from Phase 3)
-- [ ] Cleanup on disconnect and when the ride ends
+**Ride lifecycle**
+- [ ] `PATCH /rides/:id/start` (owner only): only while `scheduled`, from 30 minutes before departure until 6 hours after, in one atomic `findOneAndUpdate`; accepted riders are notified ("Your ride has started", linking to their live page)
+- [ ] `PATCH /rides/:id/end` (owner only): `active` → `completed`; accepted riders are notified; pending requests are cancelled and those riders are told
+- [ ] Start ride and End ride buttons on the owner's ride page
 
-**Checkpoint:** the driver walks around with a phone and the rider's map follows.
+**Sharing the driver's location**
+- [ ] On the owner's active ride page: `navigator.geolocation.watchPosition`, sending the newest position about every 5 seconds over the existing socket (`location:update`)
+- [ ] Each update is validated with Zod (lat/lng inside `SERVICE_AREA`, optional heading and speed); the server checks the sender owns the ride and the ride is active, and accepts at most one update per user every 2 seconds
+- [ ] Clear messages when location permission is denied or the position is unavailable; the Screen Wake Lock API keeps the screen on where supported; the page explains that sharing stops if the tab is closed or the phone locked
+
+**Watching**
+- [ ] Live room `ride:<id>`: joined only through `ride:watch`, after a server-side check (the owner, or a rider with an accepted booking)
+- [ ] Only the last known position is kept, in server memory, and returned to anyone who joins mid-ride; no location history is stored, and it is deleted when the ride ends, is cancelled or is removed
+- [ ] Rider's live page (`/bookings/:id/live`, from the notification and My bookings): route line, smoothly animated driver marker, the rider's pickup and drop, distance to the pickup and a rough ETA (straight line x 1.3 at 25 km/h); "Location paused" after 30 seconds without an update
+- [ ] "Your driver is nearby" once per booking, when the driver is within 400 m of the pickup (claimed with an atomic update, so it can't be sent twice)
+- [ ] Dev-only "Simulate driving" on the owner's page (only when `import.meta.env.DEV`): drives along the stored route at an adjustable speed using the same socket event; loaded with a dynamic `import()` that production builds drop entirely
+- [ ] Tests (socket.io-client): owner-only updates, refused unless active, live room access (stranger and pending rider refused, accepted rider receives updates), last location for a late joiner, cleared on end, the rate limit, the start and end rules, and "driver is nearby" sent once
+
+**Note:** browsers only allow geolocation (and the wake lock) on secure pages: `http://localhost` works in development, but the deployed site must use HTTPS.
+
+**Checkpoint:** the driver drives (or simulates) the route, and the rider's map follows, with a "nearby" notification near the pickup.
 
 ---
 
@@ -177,7 +190,7 @@ There are no driver or rider roles: any verified user can do both. Out of scope 
 **Goal:** A live URL and a polished submission.
 
 - [ ] Deploy the server to Render or Railway, the client to Vercel, and the database on Atlas
-- [ ] Set production env vars, enable HTTPS (needed for geolocation and push)
+- [ ] Set production env vars, enable HTTPS (required: browsers block geolocation and the screen wake lock on plain HTTP, so live tracking would not work; push needs it too)
 - [ ] Seed production stops and create demo accounts
 - [ ] README: overview, screenshots, architecture diagram, setup steps, API list
 - [ ] Architecture, ER and sequence diagrams (booking flow, live tracking)
@@ -193,7 +206,7 @@ There are no driver or rider roles: any verified user can do both. Out of scope 
 2. **Matching:** the rider's pickup and drop must each be within the match radius of the ride's route line (point-to-segment distance), and the pickup must come first along the line. A bounding-box prefilter in MongoDB keeps the exact maths to a few candidates.
 3. **Instant places without duplicates:** a `$near` query on the 2dsphere index finds stops within 75 m and asks "Did you mean X?", and a per-user daily limit stops spam. Rides copy each place's label and point, so hiding or deleting a stop never breaks a ride.
 4. **Real-time and chat:** sockets are authenticated from the login cookie; a booking's chat room is joined only after a server-side check, and clients can't join rooms themselves. Messages go through the API (validation, rate limit), then are pushed live. After a reconnect, the client re-fetches what it missed.
-5. **Live tracking:** throttled geolocation, socket rooms, cleanup on disconnect.
+5. **Live tracking:** watchPosition sends about every 5 s over the socket; the server checks the owner, that the ride is active, and a rate limit; only the last position is kept, in memory, and deleted when the ride ends; the live room is joined only after a server-side check.
 6. **Why chat instead of calls:** privacy and zero cost, with quick replies for speed.
 7. **Women-only enforcement:** server-side checks in the feed, search, detail page and booking.
 8. **Share link security:** signed, expiring, read-only token.
