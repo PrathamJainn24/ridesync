@@ -9,7 +9,7 @@ import { evaluateTrip } from '../services/trip.service.js';
 import { notify, indiaTime } from '../services/notification.service.js';
 import { bboxConditions } from '../services/matching.service.js';
 import { classifyDestination, sectionFilter, canSeeWomenOnly, visibilityFilter } from '../services/feed.service.js';
-import { MAX_RIDES_PER_DAY, CLASSIFY_MAX_DISTANCE_M, FEED_PAGE_SIZE } from '../config/constants.js';
+import { MAX_RIDES_PER_DAY, CLASSIFY_MAX_DISTANCE_M, FEED_PAGE_SIZE, START_EARLY_MS, START_LATE_MS } from '../config/constants.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // What other users may see about a driver: name and rating only (no email, no gender).
@@ -251,5 +251,87 @@ export async function removeRide(req, res) {
   if (!ride) throw new ApiError(404, 'Ride not found or already removed');
 
   await closeBookings(ride, 'system');
+  res.json({ ok: true, ride });
+}
+
+// ---------- ride lifecycle: start and end ----------
+
+const routeText = (ride) => `${ride.origin.label} → ${ride.destination.label}`;
+
+// PATCH /api/rides/:id/start (the owner)
+// Allowed only while scheduled, from 30 minutes before departure until 6
+// hours after. All of that is in ONE atomic query, so two clicks (or two
+// tabs) can't both start it.
+export async function startRide(req, res) {
+  const now = Date.now();
+  const ride = await Ride.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      driver: req.user._id,
+      status: 'scheduled',
+      departureTime: { $gte: new Date(now - START_LATE_MS), $lte: new Date(now + START_EARLY_MS) },
+    },
+    { $set: { status: 'active', startedAt: new Date() } },
+    { new: true }
+  ).select('-bbox');
+
+  if (!ride) {
+    // Nothing matched: work out which rule failed, for a clear message.
+    const existing = await Ride.findOne({ _id: req.params.id, driver: req.user._id }).select('status departureTime');
+    if (!existing) throw new ApiError(404, 'Ride not found');
+    if (existing.status !== 'scheduled') throw new ApiError(409, `This ride is ${existing.status}, so it can't be started`);
+    if (existing.departureTime.getTime() > now + START_EARLY_MS) {
+      const from = indiaTime(existing.departureTime.getTime() - START_EARLY_MS);
+      throw new ApiError(409, `Too early: you can start this ride from 30 minutes before departure (${from})`);
+    }
+    throw new ApiError(409, "It's more than 6 hours past departure, so this ride can't be started. Cancel it instead.");
+  }
+
+  // Tell each accepted rider, with a link to their live page.
+  const accepted = await Booking.find({ ride: ride._id, status: 'accepted' }).select('rider');
+  for (const b of accepted) {
+    await notify(b.rider, {
+      type: 'ride_started',
+      text: `Your ride ${routeText(ride)} has started. Follow the driver live.`,
+      link: `/bookings/${b._id}/live`,
+    });
+  }
+  res.json({ ok: true, ride });
+}
+
+// PATCH /api/rides/:id/end (the owner): active -> completed.
+export async function endRide(req, res) {
+  const ride = await Ride.findOneAndUpdate(
+    { _id: req.params.id, driver: req.user._id, status: 'active' },
+    { $set: { status: 'completed', completedAt: new Date() } },
+    { new: true }
+  ).select('-bbox');
+
+  if (!ride) {
+    const own = await Ride.exists({ _id: req.params.id, driver: req.user._id });
+    throw own ? new ApiError(409, 'Only a ride in progress can be ended') : new ApiError(404, 'Ride not found');
+  }
+
+  // Requests the driver never answered can't happen any more: cancel them,
+  // and tell each of those riders.
+  const pending = await Booking.find({ ride: ride._id, status: 'pending' }).select('rider pickup drop');
+  await Booking.updateMany(
+    { ride: ride._id, status: 'pending' },
+    { $set: { status: 'cancelled', active: false, cancelledBy: 'system' } }
+  );
+  for (const b of pending) {
+    await notify(b.rider, {
+      type: 'booking_cancelled',
+      text: `The ride ${routeText(ride)} has ended before your request was accepted`,
+      link: '/bookings',
+    });
+  }
+
+  // And tell the riders who travelled.
+  const accepted = await Booking.find({ ride: ride._id, status: 'accepted' }).select('rider');
+  for (const b of accepted) {
+    await notify(b.rider, { type: 'ride_completed', text: `Your ride ${routeText(ride)} has ended`, link: '/bookings' });
+  }
+
   res.json({ ok: true, ride });
 }

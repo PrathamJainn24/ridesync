@@ -7,6 +7,9 @@ export const NOTIFICATION_TYPES = [
   'booking_cancelled', // a booking was cancelled by the other side
   'ride_cancelled', // a ride you booked was cancelled or removed
   'message', // a new chat message while you weren't in that chat
+  'ride_started', // a ride you booked has started (live tracking is on)
+  'ride_completed', // a ride you booked has ended
+  'driver_nearby', // the driver is within 400 m of your pickup
 ];
 
 // An in-app notification, shown under the bell. Stored, so it's still there

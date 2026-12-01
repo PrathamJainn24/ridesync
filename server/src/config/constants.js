@@ -62,6 +62,18 @@ export const FEED_SECTIONS = {
 };
 export const FEED_PAGE_SIZE = 10;
 
+// ---------- Ride lifecycle and live tracking ----------
+// "Start ride" works from 30 minutes before departure until 6 hours after.
+export const START_EARLY_MS = 30 * 60 * 1000;
+export const START_LATE_MS = 6 * 60 * 60 * 1000;
+// Drivers send a position about every 5 s; the server accepts at most one
+// update per user every 2 s (rate limit).
+export const LOCATION_MIN_GAP_MS = 2000;
+// A last-known position older than this is treated as gone.
+export const LOCATION_MAX_AGE_MS = 10 * 60 * 1000;
+// "Your driver is nearby" when the driver is this close to a rider's pickup.
+export const NEARBY_DRIVER_M = 400;
+
 // ---------- Bookings ----------
 // Bookings that are 'pending' or 'accepted' are "active": a user may have
 // at most one active booking per ride.

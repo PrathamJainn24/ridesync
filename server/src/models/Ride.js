@@ -50,7 +50,10 @@ const rideSchema = new mongoose.Schema(
     // Only female users can post these, and only female users can see or book them.
     womenOnly: { type: Boolean, default: false },
 
+    // scheduled -> active (Start ride) -> completed (End ride); or cancelled/removed.
     status: { type: String, enum: RIDE_STATUSES, default: 'scheduled' },
+    startedAt: Date,
+    completedAt: Date,
     cancelledAt: Date,
     removedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // admin who removed it
 

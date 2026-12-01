@@ -28,6 +28,9 @@ router.get('/mine', validate({ query: myRidesQuerySchema }), asyncHandler(rides.
 router.get('/:id', validate({ params: idParamSchema }), asyncHandler(rides.getRide));
 router.post('/:id/match', validate({ params: idParamSchema, body: matchBodySchema }), asyncHandler(rides.checkTrip));
 router.patch('/:id/cancel', validate({ params: idParamSchema }), asyncHandler(rides.cancelRide));
+// Ride lifecycle (the owner): scheduled -> active -> completed.
+router.patch('/:id/start', validate({ params: idParamSchema }), asyncHandler(rides.startRide));
+router.patch('/:id/end', validate({ params: idParamSchema }), asyncHandler(rides.endRide));
 // Admin only: take down any post.
 router.delete('/:id', requireRole('admin'), validate({ params: idParamSchema }), asyncHandler(rides.removeRide));
 
