@@ -1,8 +1,9 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { SocketProvider } from './context/SocketContext.jsx';
 import NavBar from './components/NavBar.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+import EmptyState from './components/EmptyState.jsx';
 import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
@@ -51,7 +52,14 @@ export default function App() {
               <Route path="/bookings/:id/live" element={protect(<LiveRide />)} />
               <Route path="/places/new" element={protect(<AddPlace />)} />
               <Route path="/admin" element={protect(<Admin />, 'admin')} />
-              <Route path="*" element={<p>Page not found.</p>} />
+              <Route
+                path="*"
+                element={
+                  <EmptyState title="Page not found" action={<Link to="/" className="button">Go to the feed</Link>}>
+                    The link may be old or mistyped.
+                  </EmptyState>
+                }
+              />
             </Routes>
           </main>
         </SocketProvider>

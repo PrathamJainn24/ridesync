@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Feed from './Feed.jsx';
+import { CardSkeletons } from '../components/Skeleton.jsx';
 
 // Logged in: the ride feed. Logged out: a short welcome.
 export default function Home() {
   const { user, loading } = useAuth();
-  if (loading) return <p className="muted">Loading…</p>;
+  if (loading) return <CardSkeletons />;
   if (user) return <Feed />;
 
   return (

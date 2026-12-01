@@ -10,6 +10,7 @@ import TripPointsEditor, { tripMarkers } from '../components/TripPointsEditor.js
 import DriverControls from '../components/DriverControls.jsx';
 import RideSummary from '../components/RideSummary.jsx';
 import { useLocationSharing } from '../hooks/useLocationSharing.js';
+import { PageSkeleton } from '../components/Skeleton.jsx';
 
 // One ride post: details, its route on a map, and requesting a seat.
 export default function RideDetail() {
@@ -37,7 +38,7 @@ export default function RideDetail() {
   }, [id]);
 
   if (error) return <p className="alert error">{error}</p>;
-  if (!ride || !mapInfo) return <p className="muted">Loading…</p>;
+  if (!ride || !mapInfo) return <PageSkeleton map />;
 
   const mine = ride.driver._id === user._id;
   const open = ride.status === 'scheduled' && new Date(ride.departureTime) > new Date() && ride.seatsAvailable > 0;

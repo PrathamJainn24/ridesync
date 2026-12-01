@@ -4,6 +4,7 @@ import { apiGet, apiPost } from '../api/client.js';
 import { formatDateTime, ratingText } from '../utils/format.js';
 import StarRating from '../components/StarRating.jsx';
 import RideSummary from '../components/RideSummary.jsx';
+import { PageSkeleton } from '../components/Skeleton.jsx';
 
 const COMMENT_MAX = 200;
 
@@ -25,7 +26,7 @@ export default function RateRide() {
   }, [id]);
 
   if (error) return <p className="alert error">{error}</p>;
-  if (!info) return <p className="muted">Loading…</p>;
+  if (!info) return <PageSkeleton />;
 
   const { ride, people, closedReason, deadline } = info;
 

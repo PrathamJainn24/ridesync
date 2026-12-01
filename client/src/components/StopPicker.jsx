@@ -54,7 +54,7 @@ export default function StopPicker({ stops, selectedIds = [], onSelect }) {
       </div>
 
       <div className="stop-groups">
-        {groups.length === 0 && <p className="muted">No stops match.</p>}
+        {groups.length === 0 && <p className="muted">No places match. Try another name, or click the map to drop a pin.</p>}
         {groups.map(([area, areaStops]) => (
           <div key={area}>
             <h3 className="group-title">{area}</h3>

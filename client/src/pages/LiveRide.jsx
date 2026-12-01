@@ -5,6 +5,7 @@ import { useSocket, useSocketEvent } from '../context/SocketContext.jsx';
 import { placeToPoint, routeWords, formatDateTime } from '../utils/format.js';
 import { metresBetween, roughEtaMinutes, distanceText } from '../utils/geo.js';
 import RideMap from '../components/RideMap.jsx';
+import { PageSkeleton } from '../components/Skeleton.jsx';
 
 const PAUSED_AFTER_MS = 30000; // no update for 30 s -> "Location paused"
 
@@ -72,7 +73,7 @@ export default function LiveRide() {
       </section>
     );
   }
-  if (!data || !mapInfo) return <p className="muted">Loading…</p>;
+  if (!data || !mapInfo) return <PageSkeleton map />;
 
   const { booking, ride } = data;
   const pickup = placeToPoint(booking.pickup);

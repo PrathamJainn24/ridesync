@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { apiGet, apiPatch } from '../api/client.js';
 import { STATUS_LABELS } from '../constants.js';
 import { formatDateTime, routeWords, rupees } from '../utils/format.js';
+import { PageSkeleton } from '../components/Skeleton.jsx';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const TEMPLATE_STATUS = { active: 'Active', paused: 'Paused', stopped: 'Stopped' };
@@ -43,7 +44,7 @@ export default function RecurringRide() {
   }
 
   if (error && !data) return <p className="alert error">{error}</p>;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <PageSkeleton />;
   const { template: t, rides } = data;
 
   return (
@@ -80,7 +81,13 @@ export default function RecurringRide() {
       </div>
 
       <h2>Upcoming rides</h2>
-      {rides.length === 0 && <p className="muted">None in the next 7 days.</p>}
+      {rides.length === 0 && (
+        <p className="muted">
+          {t.status === 'active'
+            ? 'No rides in the next 7 days (none of the chosen days fall in that window yet).'
+            : 'No upcoming rides: this repeating ride is ' + TEMPLATE_STATUS[t.status].toLowerCase() + '.'}
+        </p>
+      )}
       <ul className="ride-list">
         {rides.map((r) => (
           <li key={r._id} className="ride-item">

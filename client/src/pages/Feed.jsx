@@ -4,6 +4,19 @@ import { apiGet } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { FEED_TABS } from '../constants.js';
 import RideCard from '../components/RideCard.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import { CardSkeletons } from '../components/Skeleton.jsx';
+
+// What an empty tab says.
+const EMPTY_TITLES = {
+  all: 'No upcoming rides yet',
+  today: 'No rides yet today',
+  tomorrow: 'No rides yet for tomorrow',
+  stations: 'No rides to the airport or stations yet',
+  udupi: 'No rides to Udupi yet',
+  manipal: 'No rides around Manipal yet',
+  women: 'No women-only rides yet',
+};
 
 // The home page: ride offers as a feed, in tabs, soonest first.
 export default function Feed() {
@@ -53,8 +66,8 @@ export default function Feed() {
       <div className="title-row">
         <h1>Rides</h1>
         <div className="button-row">
+          <Link to="/rides/new" className="button">Post a ride</Link>
           <Link to="/search" className="button secondary">Search on map</Link>
-          <Link to="/rides/new" className="button">+ Post</Link>
         </div>
       </div>
 
@@ -74,11 +87,19 @@ export default function Feed() {
       </div>
 
       {error && <p className="alert error">{error}</p>}
-      {rides === null && !error && <p className="muted">Loading…</p>}
+      {rides === null && !error && <CardSkeletons />}
       {rides?.length === 0 && (
-        <p className="muted">
-          No rides here yet. <Link to="/rides/new">Post one</Link>, or <Link to="/search">search on the map</Link>.
-        </p>
+        <EmptyState
+          title={EMPTY_TITLES[section]}
+          action={
+            <div className="button-row">
+              <Link to="/rides/new" className="button">Post a ride</Link>
+              <Link to="/search" className="button secondary">Search the map</Link>
+            </div>
+          }
+        >
+          Post one, or search the map for rides passing near you.
+        </EmptyState>
       )}
 
       <div className="ride-cards">

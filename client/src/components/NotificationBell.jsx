@@ -92,7 +92,9 @@ export default function NotificationBell() {
               Mark all as read
             </button>
           </div>
-          {items.length === 0 && <p className="muted small">Nothing yet.</p>}
+          {items.length === 0 && (
+            <p className="muted small">No notifications yet. Requests, replies and ride updates will show up here.</p>
+          )}
           <ul>
             {items.map((n) => (
               <li key={n._id}>

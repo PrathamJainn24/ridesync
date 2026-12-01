@@ -7,6 +7,7 @@ import { NOTE_MAX_LENGTH } from '../constants.js';
 import { rupees, toLocalInputValue, formatDuration } from '../utils/format.js';
 import RideMap from '../components/RideMap.jsx';
 import TripPointsEditor, { tripMarkers } from '../components/TripPointsEditor.jsx';
+import { PageSkeleton } from '../components/Skeleton.jsx';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -120,7 +121,7 @@ export default function PostRide() {
   }, [pinKey, vehicleType, fuelType, mileage, seats, priceEdited]);
 
   if (loadError) return <p className="alert error">{loadError}</p>;
-  if (!vehicles || !mapInfo) return <p className="muted">Loading…</p>;
+  if (!vehicles || !mapInfo) return <PageSkeleton map />;
 
   const vehicle = vehicles[vehicleType];
 

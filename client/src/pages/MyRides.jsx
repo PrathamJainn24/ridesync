@@ -7,6 +7,9 @@ import { useSocket, useSocketEvent } from '../context/SocketContext.jsx';
 import { useUnreadCounts } from '../hooks/useUnreadCounts.js';
 import ChatWindow from '../components/ChatWindow.jsx';
 import ChatButton from '../components/ChatButton.jsx';
+import RideTicket from '../components/RideTicket.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import { CardSkeletons } from '../components/Skeleton.jsx';
 
 // Rides you've posted, each with the seat requests on it.
 export default function MyRides() {
@@ -66,10 +69,10 @@ export default function MyRides() {
   }
 
   return (
-    <section className="card wide">
+    <section className="page">
       <div className="title-row">
         <h1>My rides</h1>
-        <Link to="/rides/new" className="button">+ Post</Link>
+        <Link to="/rides/new" className="button">Post a ride</Link>
       </div>
       {error && <p className="alert error" role="alert">{error}</p>}
 
@@ -100,84 +103,99 @@ export default function MyRides() {
         </select>
       </label>
 
-      {rides === null && !error && <p className="muted">Loading…</p>}
-      {rides?.length === 0 && <p className="muted">No rides here yet.</p>}
+      {rides === null && !error && <CardSkeletons />}
+      {rides?.length === 0 && (
+        <EmptyState
+          title={status ? `No ${STATUS_LABELS[status].toLowerCase()} rides` : 'You haven’t offered a ride yet'}
+          action={<Link to="/rides/new" className="button">Post a ride</Link>}
+        >
+          {status ? 'Try another filter, or post a new ride.' : 'Post one and it appears on the feed for everyone heading your way.'}
+        </EmptyState>
+      )}
 
       <ul className="ride-list">
         {rides?.map((ride) => {
           const requests = bookings.filter((b) => b.ride._id === ride._id);
           return (
             <li key={ride._id} className="ride-item">
-              <div className="ride-top">
-                <Link to={`/rides/${ride._id}`}><strong>{routeWords(ride)}</strong></Link>
+              <RideTicket
+                href={`/rides/${ride._id}`}
+                from={ride.origin.label}
+                to={ride.destination.label}
+                amount={ride.pricePerSeat}
+                note={ride.note}
+              >
                 <span className={`badge ${ride.status}`}>{STATUS_LABELS[ride.status]}</span>
-              </div>
-              <p className="muted">
-                {formatDateTime(ride.departureTime)} · {ride.seatsAvailable}/{ride.seatsTotal} seats free ·{' '}
-                {rupees(ride.pricePerSeat)} per seat · {ride.pricing?.distanceKm} km
-                {ride.womenOnly && ' · Women only'}
-              </p>
-              {ride.note && <p className="ride-note">{ride.note}</p>}
-              <div className="button-row">
-                {ride.template && (
-                  <Link to={`/recurring/${ride.template}`} className="button small secondary">Repeats</Link>
-                )}
-                {ride.status === 'completed' && requests.some((b) => b.status === 'accepted') && (
-                  <Link to={`/rides/${ride._id}/rate`} className="button small">Rate riders &amp; cost summary</Link>
-                )}
-              </div>
+                <span>{formatDateTime(ride.departureTime)}</span>
+                <span className="badge seats">
+                  {ride.seatsAvailable}/{ride.seatsTotal} seats free
+                </span>
+                {ride.pricing?.distanceKm ? <span>{ride.pricing.distanceKm} km</span> : null}
+                {ride.womenOnly && <span className="badge women">Women only</span>}
+              </RideTicket>
 
-              {requests.length > 0 && (
-                <div className="requests">
-                  <h3>Requests</h3>
-                  <ul>
-                    {requests.map((b) => (
-                      <li key={b._id}>
-                        <div>
-                          <strong>{b.rider.name}</strong> <span className="muted small">{ratingText(b.rider)}</span>
-                          <div className="small">
-                            {b.pickup.label} → {b.drop.label} · {seatsText(b.seats)} · {b.distanceKm} km ·{' '}
-                            {rupees(b.fare)}
-                          </div>
-                          <span className={`badge ${b.status}`}>{BOOKING_STATUS_LABELS[b.status]}</span>
-                        </div>
-                        <div className="button-row">
-                          <ChatButton unread={counts[b._id]} onClick={() => setParams({ chat: b._id })} />
-                          {b.status === 'pending' && (
-                            <>
-                              <button type="button" className="small" onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/accept`))}>
-                                Accept
-                              </button>
-                              <button type="button" className="secondary small" onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/decline`))}>
-                                Decline
-                              </button>
-                            </>
-                          )}
-                          {b.status === 'accepted' && (
-                            <button
-                              type="button"
-                              className="secondary small"
-                              onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/cancel`), `Cancel ${b.rider.name}'s booking? Their seats become free again.`)}
-                            >
-                              Cancel booking
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+              <div className="ride-item-actions">
+                <div className="button-row">
+                  {ride.template && (
+                    <Link to={`/recurring/${ride.template}`} className="button small secondary">Repeats</Link>
+                  )}
+                  {ride.status === 'completed' && requests.some((b) => b.status === 'accepted') && (
+                    <Link to={`/rides/${ride._id}/rate`} className="button small">Rate riders &amp; cost summary</Link>
+                  )}
                 </div>
-              )}
 
-              {ride.status === 'scheduled' && (
-                <button
-                  type="button"
-                  className="secondary small"
-                  onClick={() => act(() => apiPatch(`/api/rides/${ride._id}/cancel`), 'Cancel this ride? All its bookings will be cancelled too.')}
-                >
-                  Cancel ride
-                </button>
-              )}
+                {requests.length > 0 && (
+                  <div className="requests">
+                    <h3>Requests</h3>
+                    <ul>
+                      {requests.map((b) => (
+                        <li key={b._id}>
+                          <div>
+                            <strong>{b.rider.name}</strong> <span className="muted small">{ratingText(b.rider)}</span>
+                            <div className="small">
+                              {b.pickup.label} → {b.drop.label} · {seatsText(b.seats)} · {b.distanceKm} km ·{' '}
+                              {rupees(b.fare)}
+                            </div>
+                            <span className={`badge ${b.status}`}>{BOOKING_STATUS_LABELS[b.status]}</span>
+                          </div>
+                          <div className="button-row">
+                            <ChatButton unread={counts[b._id]} onClick={() => setParams({ chat: b._id })} />
+                            {b.status === 'pending' && (
+                              <>
+                                <button type="button" className="small" onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/accept`))}>
+                                  Accept
+                                </button>
+                                <button type="button" className="secondary small" onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/decline`))}>
+                                  Decline
+                                </button>
+                              </>
+                            )}
+                            {b.status === 'accepted' && (
+                              <button
+                                type="button"
+                                className="secondary small"
+                                onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/cancel`), `Cancel ${b.rider.name}'s booking? Their seats become free again.`)}
+                              >
+                                Cancel booking
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {ride.status === 'scheduled' && (
+                  <button
+                    type="button"
+                    className="secondary small"
+                    onClick={() => act(() => apiPatch(`/api/rides/${ride._id}/cancel`), 'Cancel this ride? All its bookings will be cancelled too.')}
+                  >
+                    Cancel ride
+                  </button>
+                )}
+              </div>
             </li>
           );
         })}

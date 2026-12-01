@@ -4,6 +4,7 @@ import { STOP_TYPE_LABELS } from '../constants.js';
 import { osmLink } from '../utils/format.js';
 import PinMap from './PinMap.jsx';
 import PlaceSearch from './PlaceSearch.jsx';
+import { MapSkeleton } from './Skeleton.jsx';
 
 const EMPTY = { name: '', area: '', type: '', aliases: '', lat: '', lng: '', approved: true };
 
@@ -129,7 +130,7 @@ export default function StopForm({ initial, onSubmit, submitLabel = 'Save', show
             <p className="muted small">Click the map to drop the pin, or drag the pin to adjust it.</p>
           </>
         ) : (
-          <p className="muted small">Loading map…</p>
+          <MapSkeleton />
         )}
         <div className="row">
           <label>

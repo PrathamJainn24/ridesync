@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiGet, apiPost, fieldErrors } from '../api/client.js';
 import { useTripPoints } from '../hooks/useTripPoints.js';
-import { formatDateTime, ratingText, routeWords, rupees, seatsText, toLocalInputValue } from '../utils/format.js';
+import { formatDateTime, ratingText, rupees, seatsText, toLocalInputValue } from '../utils/format.js';
 import RideMap from '../components/RideMap.jsx';
 import TripPointsEditor, { tripMarkers } from '../components/TripPointsEditor.jsx';
+import RideTicket from '../components/RideTicket.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import { PageSkeleton } from '../components/Skeleton.jsx';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -40,7 +43,7 @@ export default function SearchRides() {
     // [] = run once, when the page opens.
   }, []);
 
-  if (!mapInfo) return error ? <p className="alert error">{error}</p> : <p className="muted">Loading…</p>;
+  if (!mapInfo) return error ? <p className="alert error">{error}</p> : <PageSkeleton map />;
 
   async function search(e) {
     e.preventDefault();
@@ -129,47 +132,66 @@ export default function SearchRides() {
             </button>
           </form>
 
+          {results === null && (
+            <EmptyState title="Find a ride on the map">
+              Set your pickup and drop (click the map, search, or use a popular place), choose a time window, then
+              press Find rides.
+            </EmptyState>
+          )}
           {results?.length === 0 && (
-            <p className="muted">
-              No rides pass within {radiusM} m of both points in that window. Try a wider time window, or{' '}
-              <Link to="/rides/new">offer the ride yourself</Link>.
-            </p>
+            <EmptyState
+              title="No matching rides"
+              action={<Link to="/rides/new" className="button">Offer this ride yourself</Link>}
+            >
+              No rides pass within {radiusM} m of both points in that window. Try a wider time window.
+            </EmptyState>
           )}
 
           <ul className="result-list">
             {results?.map(({ ride, trip: match }, i) => {
               const req = requests[ride._id] ?? {};
               return (
-                <li key={ride._id} className={`ride-card ${i === selected ? 'selected' : ''}`}>
-                  <header className="ride-card-head">
-                    <strong>{ride.driver.name}</strong>
-                    <span className="muted small">{ratingText(ride.driver)}</span>
-                    {ride.womenOnly && <span className="badge women">Women only</span>}
-                  </header>
-                  <Link to={`/rides/${ride._id}`} className="ride-card-route">{routeWords(ride)}</Link>
-                  <p className="muted small">
-                    {formatDateTime(ride.departureTime)} · {seatsText(ride.seatsAvailable)} left
-                  </p>
-                  <p>
-                    Your part: {match.segmentKm} km for <strong>{rupees(match.fare.fare)}</strong>
-                    <span className="muted small">
-                      {' '}
-                      · pickup {match.pickupDistanceM} m and drop {match.dropDistanceM} m from the route
+                <li key={ride._id} className={`ride-item ${i === selected ? 'selected' : ''}`}>
+                  {/* The stub shows YOUR fare per seat, for your part of the route. */}
+                  <RideTicket
+                    href={`/rides/${ride._id}`}
+                    from={ride.origin.label}
+                    to={ride.destination.label}
+                    amount={match.fare.farePerSeat}
+                    amountLabel="per seat, your part"
+                    footer={
+                      <div className="ride-card-foot">
+                        <span className="who">
+                          {ride.driver.name} <span className="muted small">{ratingText(ride.driver)}</span>
+                        </span>
+                      </div>
+                    }
+                  >
+                    <span>{formatDateTime(ride.departureTime)}</span>
+                    <span className="badge seats">{seatsText(ride.seatsAvailable)} left</span>
+                    <span>
+                      Your part {match.segmentKm} km, {rupees(match.fare.fare)} in total
                     </span>
-                  </p>
-                  <div className="button-row">
-                    <button type="button" className="secondary small" onClick={() => setSelected(i)}>
-                      Show on map
-                    </button>
-                    {req.sent ? (
-                      <span className="badge yours">Requested</span>
-                    ) : (
-                      <button type="button" className="small" disabled={req.sending} onClick={() => request(ride)}>
-                        {req.sending ? 'Sending…' : 'Request seat'}
+                    <span>
+                      Pickup {match.pickupDistanceM} m and drop {match.dropDistanceM} m from the route
+                    </span>
+                    {ride.womenOnly && <span className="badge women">Women only</span>}
+                  </RideTicket>
+                  <div className="ride-item-actions">
+                    <div className="button-row">
+                      <button type="button" className="secondary small" onClick={() => setSelected(i)}>
+                        Show on map
                       </button>
-                    )}
+                      {req.sent ? (
+                        <span className="badge yours">Requested</span>
+                      ) : (
+                        <button type="button" className="small" disabled={req.sending} onClick={() => request(ride)}>
+                          {req.sending ? 'Sending…' : 'Request seat'}
+                        </button>
+                      )}
+                    </div>
+                    {req.error && <p className="alert error">{req.error}</p>}
                   </div>
-                  {req.error && <p className="alert error">{req.error}</p>}
                 </li>
               );
             })}

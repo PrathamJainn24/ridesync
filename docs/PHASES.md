@@ -172,6 +172,19 @@ There are no driver or rider roles: any verified user can do both. Out of scope 
 
 ---
 
+## Design pass (after Phase 6)
+A visual redesign of the client only: no behaviour, route or API changes.
+
+- [x] Tokens in `client/src/index.css` (`:root`): ink, mist, surface, line, muted, teal, marigold, rose, plus darker teal-ink and rose-ink for text, because teal and rose on white fall short of WCAG AA; marigold always carries ink text
+- [x] Bricolage Grotesque (headings, fares) and Figtree (body), bundled from npm via Fontsource (no font CDN)
+- [x] Slim top bar with pill links; on screens under 700px a fixed bottom tab bar (Feed, Map, Post, My rides, Profile) and a "More" menu for the rest
+- [x] The ride card (`RideTicket`): a vertical route spine with a teal line, and a marigold fare stub with a dashed edge; used on the feed, My rides, My bookings and search results; the whole card is one link
+- [x] Consistent forms (visible labels, 44px touch targets, rose error text, 2px focus ring), primary, secondary and danger buttons, coloured status pills, chat bubbles (sent ink, received white), rounded map containers
+- [x] Empty states with a next action, and skeleton blocks instead of "Loading…"
+- [x] Works at 360px, `:focus-visible` everywhere, prefers-reduced-motion respected, one short fade-in per page
+
+---
+
 ## Phase 7: Safety and Admin (Week 5-6)
 **Goal:** Differentiating features for the evaluation.
 
