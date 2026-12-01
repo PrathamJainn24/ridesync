@@ -18,6 +18,8 @@ import { Booking } from '../src/models/Booking.js';
 import { Settings } from '../src/models/Settings.js';
 import { Message } from '../src/models/Message.js';
 import { Notification } from '../src/models/Notification.js';
+import { Rating } from '../src/models/Rating.js';
+import { RecurringRide } from '../src/models/RecurringRide.js';
 import { AUTH_COOKIE } from '../src/utils/tokens.js';
 import { io as ioClient } from 'socket.io-client';
 
@@ -184,6 +186,8 @@ export async function cleanup(settingsSnapshot) {
   const bookings = await Booking.find({ $or: [{ rider: { $in: created } }, { ride: { $in: rides } }] }).distinct('_id');
   await Message.deleteMany({ $or: [{ booking: { $in: bookings } }, { sender: { $in: created } }] });
   await Notification.deleteMany({ user: { $in: created } });
+  await Rating.deleteMany({ $or: [{ rater: { $in: created } }, { rated: { $in: created } }] });
+  await RecurringRide.deleteMany({ driver: { $in: created } });
   await Booking.deleteMany({ _id: { $in: bookings } });
   await Ride.deleteMany({ driver: { $in: created } });
   await Stop.deleteMany({ createdBy: { $in: created } });

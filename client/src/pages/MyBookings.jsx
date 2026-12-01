@@ -74,6 +74,10 @@ export default function MyBookings() {
               <strong>{rupees(b.fare)}</strong> <span className="muted small">(pay the driver directly)</span>
             </p>
             <div className="button-row">
+              {/* After the ride: rate the driver and see the cost summary. */}
+              {b.status === 'accepted' && b.ride.status === 'completed' && (
+                <Link to={`/rides/${b.ride._id}/rate`} className="button small">Rate driver &amp; cost summary</Link>
+              )}
               {/* Live tracking: for accepted bookings on rides that haven't finished. */}
               {b.status === 'accepted' && ['scheduled', 'active'].includes(b.ride.status) && (
                 <Link to={`/bookings/${b._id}/live`} className={`button small ${b.ride.status === 'active' ? '' : 'secondary'}`}>

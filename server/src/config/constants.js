@@ -74,6 +74,11 @@ export const LOCATION_MAX_AGE_MS = 10 * 60 * 1000;
 // "Your driver is nearby" when the driver is this close to a rider's pickup.
 export const NEARBY_DRIVER_M = 400;
 
+// ---------- Repeating rides (templates) ----------
+export const MAX_REPEAT_WEEKS = 8; // a template's end date: at most 8 weeks ahead
+export const MAX_ACTIVE_TEMPLATES = 3; // active or paused templates per user
+export const GENERATE_DAYS_AHEAD = 7; // the job keeps rides posted for the next 7 days
+
 // ---------- Bookings ----------
 // Bookings that are 'pending' or 'accepted' are "active": a user may have
 // at most one active booking per ride.

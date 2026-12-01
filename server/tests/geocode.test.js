@@ -29,11 +29,13 @@ test('finds a place, only inside the service area', async () => {
   assert.ok(r.data.results.every(inServiceArea));
 });
 
-test('a repeat search (any case) comes from the cache', async () => {
-  const t = Date.now();
-  const r = await search(student, 'ROYAL EMBASSY');
-  assert.equal(r.status, 200);
-  assert.ok(Date.now() - t < 300, `${Date.now() - t} ms`);
+// That this is served from the cache is checked exactly in mapCaches.test.js
+// (by counting calls to Nominatim); timing it here was flaky on slow networks.
+test('a repeat search (any case) gives the same answer', async () => {
+  const first = await search(student, 'Royal Embassy');
+  const again = await search(student, 'ROYAL EMBASSY');
+  assert.equal(again.status, 200);
+  assert.deepEqual(again.data.results, first.data.results);
 });
 
 test('two new searches at once are sent at least 1 s apart', async () => {
@@ -66,15 +68,15 @@ test('reverse geocoding: a saved stop’s name when within 75 m, else an OSM lab
   assert.equal((await call(other, 'GET', '/geocode/reverse?lat=15.49&lng=73.82')).status, 400, 'outside the area');
 });
 
-test('road route between two points, cached', async () => {
+// The cache itself is checked exactly in mapCaches.test.js.
+test('road route between two points', async () => {
   const q = '/geocode/route?from=13.34674,74.79434&to=13.36201,74.69786';
   const r = await call(other, 'GET', q);
   assert.equal(r.status, 200, r.data?.message);
   const { route } = r.data;
   assert.ok(route.distanceKm > 5 && route.durationMin > 0);
   assert.ok(route.coordinates.length >= 2);
-  const t = Date.now();
-  await call(other, 'GET', q);
-  if (route.source === 'osrm') assert.ok(Date.now() - t < 300, 'second call served from the cache');
+  const again = await call(other, 'GET', q);
+  assert.deepEqual(again.data.route, route, 'the same route again');
   assert.equal((await call(other, 'GET', '/geocode/route?from=1,2&to=3')).status, 400);
 });

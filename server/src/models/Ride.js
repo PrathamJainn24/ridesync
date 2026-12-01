@@ -57,6 +57,10 @@ const rideSchema = new mongoose.Schema(
     cancelledAt: Date,
     removedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // admin who removed it
 
+    // Only for rides generated from a repeating template (Phase 6).
+    template: { type: mongoose.Schema.Types.ObjectId, ref: 'RecurringRide' },
+    occurrenceDate: String, // its India date, e.g. "2026-12-04"
+
     // Kept as separate fields (not vehicle.type) because Mongoose treats
     // a key called "type" inside an object specially.
     vehicleType: { type: String, enum: VEHICLE_TYPES, required: true },
@@ -76,6 +80,16 @@ const rideSchema = new mongoose.Schema(
     },
   },
   { timestamps: true, toJSON: { versionKey: false } }
+);
+
+// Rides generated from a repeating template: at most one per template per
+// India date. "Partial" means the index only covers documents that have a
+// template, so ordinary rides (no template) are not affected. This is what
+// makes the hourly generation job idempotent: running it twice, even at the
+// same moment, can't create a second ride for the same day.
+rideSchema.index(
+  { template: 1, occurrenceDate: 1 },
+  { name: 'one_ride_per_template_day', unique: true, partialFilterExpression: { template: { $exists: true } } }
 );
 
 // "My rides" (a driver's rides, newest first) and the daily posting limit.

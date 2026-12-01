@@ -1,6 +1,16 @@
 import { z } from 'zod';
-import { VEHICLES, VEHICLE_TYPES, FUEL_TYPES, RIDE_STATUSES, NOTE_MAX_LENGTH, MAX_DAYS_AHEAD, FEED_SECTIONS } from '../config/constants.js';
+import {
+  VEHICLES,
+  VEHICLE_TYPES,
+  FUEL_TYPES,
+  RIDE_STATUSES,
+  NOTE_MAX_LENGTH,
+  MAX_DAYS_AHEAD,
+  FEED_SECTIONS,
+  MAX_REPEAT_WEEKS,
+} from '../config/constants.js';
 import { placeSchema, latLngString } from './common.js';
+import { indiaDate, addDays } from '../utils/indiaDates.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -39,21 +49,52 @@ function rideRules(data, ctx) {
 export const quoteSchema = z.object(fareFields).superRefine(rideRules);
 
 // POST /api/rides
-export const createRideSchema = z
+// Everything a ride post sends. Shared by one-off rides and repeating
+// templates. (Kept as a plain object because Zod can't .extend() a schema
+// that already has superRefine rules on it.)
+const postFields = {
+  ...fareFields,
+  // The client sends an ISO string in UTC (e.g. "2026-12-01T03:00:00.000Z");
+  // coerce turns it into a Date.
+  departureTime: z.coerce
+    .date('Choose a departure time')
+    .refine((d) => d.getTime() > Date.now(), 'Departure time must be in the future')
+    .refine((d) => d.getTime() < Date.now() + MAX_DAYS_AHEAD * DAY_MS, `You can post rides up to ${MAX_DAYS_AHEAD} days ahead`),
+  pricePerSeat: z.number().int('Price must be in whole rupees').min(0, 'Price cannot be negative'),
+  womenOnly: z.boolean().default(false),
+  // Plain text. trim() first, so spaces at the ends don't count towards 280.
+  note: z.string().trim().max(NOTE_MAX_LENGTH, `Keep the note under ${NOTE_MAX_LENGTH} characters`).default(''),
+};
+
+export const createRideSchema = z.object(postFields).superRefine(rideRules);
+
+// POST /api/recurring: a repeating ride. The departure time gives the first
+// date and the time of day (India time); repeat gives the days and end date.
+export const createTemplateSchema = z
   .object({
-    ...fareFields,
-    // The client sends an ISO string in UTC (e.g. "2026-12-01T03:00:00.000Z");
-    // coerce turns it into a Date.
-    departureTime: z.coerce
-      .date('Choose a departure time')
-      .refine((d) => d.getTime() > Date.now(), 'Departure time must be in the future')
-      .refine((d) => d.getTime() < Date.now() + MAX_DAYS_AHEAD * DAY_MS, `You can post rides up to ${MAX_DAYS_AHEAD} days ahead`),
-    pricePerSeat: z.number().int('Price must be in whole rupees').min(0, 'Price cannot be negative'),
-    womenOnly: z.boolean().default(false),
-    // Plain text. trim() first, so spaces at the ends don't count towards 280.
-    note: z.string().trim().max(NOTE_MAX_LENGTH, `Keep the note under ${NOTE_MAX_LENGTH} characters`).default(''),
+    ...postFields,
+    repeat: z.object({
+      // 0 = Sunday ... 6 = Saturday, at least one, no repeats.
+      days: z
+        .array(z.number().int().min(0).max(6))
+        .min(1, 'Choose at least one day')
+        .refine((d) => new Set(d).size === d.length, 'Each day only once'),
+      until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose an end date'),
+    }),
   })
-  .superRefine(rideRules);
+  .superRefine(rideRules)
+  .superRefine((data, ctx) => {
+    if (!data.repeat?.until || !(data.departureTime instanceof Date)) return;
+    const firstDay = indiaDate(data.departureTime);
+    const latest = addDays(indiaDate(), MAX_REPEAT_WEEKS * 7);
+    if (data.repeat.until < firstDay) {
+      ctx.addIssue({ code: 'custom', path: ['repeat', 'until'], message: 'The end date must be on or after the first ride' });
+    }
+    // "YYYY-MM-DD" strings compare correctly as text.
+    if (data.repeat.until > latest) {
+      ctx.addIssue({ code: 'custom', path: ['repeat', 'until'], message: `Repeat for at most ${MAX_REPEAT_WEEKS} weeks (until ${latest})` });
+    }
+  });
 
 // GET /api/rides/mine?status=scheduled
 export const myRidesQuerySchema = z.object({

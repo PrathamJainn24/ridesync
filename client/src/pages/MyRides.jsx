@@ -12,6 +12,7 @@ import ChatButton from '../components/ChatButton.jsx';
 export default function MyRides() {
   const [rides, setRides] = useState(null); // null = still loading
   const [bookings, setBookings] = useState([]); // requests on my rides
+  const [templates, setTemplates] = useState([]); // my repeating rides (not stopped)
   const [status, setStatus] = useState(''); // '' = all statuses
   const [error, setError] = useState('');
   const { connectCount } = useSocket();
@@ -22,12 +23,14 @@ export default function MyRides() {
 
   async function load() {
     try {
-      const [r, b] = await Promise.all([
+      const [r, b, t] = await Promise.all([
         apiGet(`/api/rides/mine${status ? `?status=${status}` : ''}`),
         apiGet('/api/bookings/incoming'),
+        apiGet('/api/recurring'),
       ]);
       setRides(r.rides);
       setBookings(b.bookings);
+      setTemplates(t.templates.filter((x) => x.status !== 'stopped'));
     } catch (err) {
       setError(err.message);
     }
@@ -70,6 +73,23 @@ export default function MyRides() {
       </div>
       {error && <p className="alert error" role="alert">{error}</p>}
 
+      {templates.length > 0 && (
+        <div className="templates">
+          <h2>Repeating rides</h2>
+          <ul>
+            {templates.map((t) => (
+              <li key={t._id}>
+                <Link to={`/recurring/${t._id}`}>{routeWords(t)}</Link>{' '}
+                <span className="muted small">
+                  at {t.timeOfDay} until {t.endDate}
+                  {t.status === 'paused' && ' · paused'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <label className="inline">
         Show
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -98,6 +118,14 @@ export default function MyRides() {
                 {ride.womenOnly && ' · Women only'}
               </p>
               {ride.note && <p className="ride-note">{ride.note}</p>}
+              <div className="button-row">
+                {ride.template && (
+                  <Link to={`/recurring/${ride.template}`} className="button small secondary">Repeats</Link>
+                )}
+                {ride.status === 'completed' && requests.some((b) => b.status === 'accepted') && (
+                  <Link to={`/rides/${ride._id}/rate`} className="button small">Rate riders &amp; cost summary</Link>
+                )}
+              </div>
 
               {requests.length > 0 && (
                 <div className="requests">

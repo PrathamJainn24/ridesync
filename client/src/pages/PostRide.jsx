@@ -8,6 +8,12 @@ import { rupees, toLocalInputValue, formatDuration } from '../utils/format.js';
 import RideMap from '../components/RideMap.jsx';
 import TripPointsEditor, { tripMarkers } from '../components/TripPointsEditor.jsx';
 
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// Dates for <input type="date">, which wants "YYYY-MM-DD" in local time.
+const dateInputValue = (d) => toLocalInputValue(d).slice(0, 10);
+const addDaysLocal = (d, n) => new Date(d.getTime() + n * 24 * 60 * 60 * 1000);
+
 // The map composer: "+ Post".
 export default function PostRide() {
   const { user } = useAuth();
@@ -32,6 +38,11 @@ export default function PostRide() {
   const [priceEdited, setPriceEdited] = useState(false); // stop auto-filling once the driver types a price
   const [womenOnly, setWomenOnly] = useState(false);
   const [note, setNote] = useState('');
+
+  // Repeat: days of the week (0 = Sunday) and an end date (at most 8 weeks).
+  const [repeat, setRepeat] = useState(false);
+  const [repeatDays, setRepeatDays] = useState([1, 2, 3, 4, 5]); // weekdays
+  const [repeatUntil, setRepeatUntil] = useState(() => dateInputValue(addDaysLocal(new Date(), 28)));
 
   // From the server as the inputs change
   const [route, setRoute] = useState(null); // { coordinates, distanceKm, durationMin, source }
@@ -130,7 +141,7 @@ export default function PostRide() {
     }
     setSubmitting(true);
     try {
-      const { ride } = await apiPost('/api/rides', {
+      const body = {
         origin: pickup,
         destination: drop,
         // datetime-local gives local time with no timezone. new Date() reads
@@ -143,8 +154,16 @@ export default function PostRide() {
         pricePerSeat: Number(price),
         womenOnly,
         note,
-      });
-      navigate(`/rides/${ride._id}`, { state: { posted: true } });
+      };
+      if (repeat) {
+        // A repeating ride: the server makes a template and posts the rides
+        // for the next 7 days. The departure gives the first day and the time.
+        const { template } = await apiPost('/api/recurring', { ...body, repeat: { days: repeatDays, until: repeatUntil } });
+        navigate(`/recurring/${template._id}`);
+      } else {
+        const { ride } = await apiPost('/api/rides', body);
+        navigate(`/rides/${ride._id}`, { state: { posted: true } });
+      }
     } catch (err) {
       setErrors(fieldErrors(err));
       setSubmitError(err.message);
@@ -303,8 +322,51 @@ export default function PostRide() {
             </label>
           </fieldset>
 
-          <button type="submit" disabled={submitting || !quote || !trip.ready}>
-            {submitting ? 'Posting…' : 'Post ride'}
+          <fieldset>
+            <legend>Repeat</legend>
+            <label className="checkbox">
+              <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+              Repeat this ride every week (e.g. a daily commute)
+            </label>
+            {repeat && (
+              <>
+                <div className="chips" role="group" aria-label="Days of the week">
+                  {DAY_NAMES.map((name, day) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className={`chip ${repeatDays.includes(day) ? 'selected' : ''}`}
+                      aria-pressed={repeatDays.includes(day)}
+                      onClick={() =>
+                        setRepeatDays((d) => (d.includes(day) ? d.filter((x) => x !== day) : [...d, day].sort()))
+                      }
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                {errors['repeat.days'] && <span className="field-error">{errors['repeat.days']}</span>}
+                <label>
+                  Until (at most 8 weeks ahead)
+                  <input
+                    type="date"
+                    value={repeatUntil}
+                    min={dateInputValue(new Date())}
+                    max={dateInputValue(addDaysLocal(new Date(), 56))}
+                    onChange={(e) => setRepeatUntil(e.target.value)}
+                  />
+                  {errors['repeat.until'] && <span className="field-error">{errors['repeat.until']}</span>}
+                </label>
+                <p className="muted small">
+                  The first ride is at the departure time above; the same time is used every chosen day. Rides are
+                  posted automatically for the next 7 days. You can have up to 3 repeating rides.
+                </p>
+              </>
+            )}
+          </fieldset>
+
+          <button type="submit" disabled={submitting || !quote || !trip.ready || (repeat && repeatDays.length === 0)}>
+            {submitting ? 'Posting…' : repeat ? 'Post repeating ride' : 'Post ride'}
           </button>
         </form>
       </div>

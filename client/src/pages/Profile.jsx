@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiPatch, fieldErrors } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import RatingsAboutYou from '../components/RatingsAboutYou.jsx';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
@@ -47,8 +48,6 @@ export default function Profile() {
         <dd>{user.email}</dd>
         <dt>Gender</dt>
         <dd className="capitalize">{user.gender}</dd>
-        <dt>Rating</dt>
-        <dd>{user.ratingCount > 0 ? `${user.ratingAvg.toFixed(1)} (${user.ratingCount})` : 'No ratings yet'}</dd>
       </dl>
 
       {message.text && <p className={`alert ${message.type}`}>{message.text}</p>}
@@ -75,6 +74,8 @@ export default function Profile() {
 
         <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
       </form>
+
+      <RatingsAboutYou />
     </section>
   );
 }

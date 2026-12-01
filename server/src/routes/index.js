@@ -8,6 +8,8 @@ import settingsRoutes from './settings.routes.js';
 import geocodeRoutes from './geocode.routes.js';
 import bookingRoutes from './booking.routes.js';
 import notificationRoutes from './notification.routes.js';
+import ratingRoutes from './rating.routes.js';
+import recurringRoutes from './recurring.routes.js';
 
 // Every API route is mounted here, under /api (see app.js).
 const router = Router();
@@ -21,5 +23,7 @@ router.use('/settings', settingsRoutes);
 router.use('/geocode', geocodeRoutes);
 router.use('/bookings', bookingRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/ratings', ratingRoutes);
+router.use('/recurring', recurringRoutes);
 
 export default router;

@@ -14,6 +14,8 @@ import RideDetail from './pages/RideDetail.jsx';
 import SearchRides from './pages/SearchRides.jsx';
 import MyBookings from './pages/MyBookings.jsx';
 import LiveRide from './pages/LiveRide.jsx';
+import RateRide from './pages/RateRide.jsx';
+import RecurringRide from './pages/RecurringRide.jsx';
 import AddPlace from './pages/AddPlace.jsx';
 import Admin from './pages/Admin.jsx';
 
@@ -40,6 +42,9 @@ export default function App() {
               <Route path="/rides/mine" element={protect(<MyRides />)} />
               {/* React Router prefers exact paths like /rides/new over /rides/:id */}
               <Route path="/rides/:id" element={protect(<RideDetail />)} />
+              {/* After a completed ride: ratings and the cost summary */}
+              <Route path="/rides/:id/rate" element={protect(<RateRide />)} />
+              <Route path="/recurring/:id" element={protect(<RecurringRide />)} />
               <Route path="/search" element={protect(<SearchRides />)} />
               <Route path="/bookings" element={protect(<MyBookings />)} />
               {/* The rider's live tracking page for one accepted booking */}

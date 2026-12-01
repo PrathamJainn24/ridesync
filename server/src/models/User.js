@@ -36,9 +36,12 @@ const userSchema = new mongoose.Schema(
     verificationTokenHash: { type: String, select: false, index: true, sparse: true },
     verificationTokenExpires: { type: Date, select: false },
 
-    // Filled in by ratings in Phase 6.
+    // Kept up to date atomically whenever someone rates this user
+    // (see services/rating.service.js). ratingTotal is the sum of all
+    // scores, so the average is simply total / count.
     ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
+    ratingTotal: { type: Number, default: 0, min: 0 },
   },
   {
     timestamps: true, // adds createdAt and updatedAt

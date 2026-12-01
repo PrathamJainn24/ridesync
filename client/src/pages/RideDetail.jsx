@@ -8,6 +8,7 @@ import { formatDateTime, formatDuration, placeToPoint, ratingText, routeWords, r
 import RideMap from '../components/RideMap.jsx';
 import TripPointsEditor, { tripMarkers } from '../components/TripPointsEditor.jsx';
 import DriverControls from '../components/DriverControls.jsx';
+import RideSummary from '../components/RideSummary.jsx';
 import { useLocationSharing } from '../hooks/useLocationSharing.js';
 
 // One ride post: details, its route on a map, and requesting a seat.
@@ -98,7 +99,15 @@ export default function RideDetail() {
               Requests for this ride are on <Link to="/rides/mine">My rides</Link>.
             </p>
           )}
-          {!mine && !open && <p className="muted">This ride isn't taking requests.</p>}
+          {!mine && !open && ride.status !== 'completed' && <p className="muted">This ride isn't taking requests.</p>}
+          {/* Completed: the cost summary (the server only shows it to the
+              driver and accepted riders) and a link to the ratings. */}
+          {ride.status === 'completed' && (
+            <>
+              <RideSummary rideId={ride._id} />
+              <RatingsLink rideId={ride._id} />
+            </>
+          )}
           {user.role === 'admin' && ride.status !== 'removed' && (
             <button type="button" className="secondary small" onClick={removePost}>
               Remove post (admin)
@@ -108,6 +117,19 @@ export default function RideDetail() {
       </div>
     </section>
   );
+}
+
+// "Ratings for this ride", only when there is someone to rate or a rating
+// to see. The rating form's data says who that is: nobody when the ride had
+// no accepted riders, and a 404 for people who weren't on the ride.
+function RatingsLink({ rideId }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    apiGet(`/api/ratings/ride/${rideId}`)
+      .then((d) => setShow(d.people.length > 0))
+      .catch(() => setShow(false));
+  }, [rideId]);
+  return show ? <Link to={`/rides/${rideId}/rate`}>Ratings for this ride</Link> : null;
 }
 
 const rideMarkers = (ride) => [

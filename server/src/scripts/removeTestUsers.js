@@ -6,7 +6,8 @@
 // Only the exact emails in testUsers.common.js are touched. For those users:
 //   - bookings they made, and all bookings on rides they posted, with the
 //     chat messages on those bookings
-//   - their notifications
+//   - their notifications, ratings (given and received) and repeating rides;
+//     real users they rated get their averages recalculated
 //   - rides they posted
 //   - places (stops) they added
 //   - the users themselves
@@ -24,6 +25,9 @@ const { Booking } = await import('../models/Booking.js');
 const { Stop } = await import('../models/Stop.js');
 const { Message } = await import('../models/Message.js');
 const { Notification } = await import('../models/Notification.js');
+const { Rating } = await import('../models/Rating.js');
+const { RecurringRide } = await import('../models/RecurringRide.js');
+const { recomputeRatingStats } = await import('../services/rating.service.js');
 
 await connectDB();
 
@@ -49,11 +53,18 @@ const notifications = await Notification.deleteMany({ user: { $in: userIds } });
 const bookings = await Booking.deleteMany(bookingFilter);
 const rides = await Ride.deleteMany({ driver: { $in: userIds } });
 const stops = await Stop.deleteMany({ createdBy: { $in: userIds } });
+// Ratings: remember which OTHER users the test users rated, delete all
+// ratings involving test users, then fix those other users' averages.
+const ratedOthers = await Rating.find({ rater: { $in: userIds }, rated: { $nin: userIds } }).distinct('rated');
+const ratings = await Rating.deleteMany({ $or: [{ rater: { $in: userIds } }, { rated: { $in: userIds } }] });
+for (const id of ratedOthers) await recomputeRatingStats(id);
+const templates = await RecurringRide.deleteMany({ driver: { $in: userIds } });
 const users = await User.deleteMany({ _id: { $in: userIds } });
 
 console.log(
   `Removed ${users.deletedCount} test users, ${rides.deletedCount} rides, ${bookings.deletedCount} bookings, ` +
-    `${stops.deletedCount} places, ${messages.deletedCount} messages, ${notifications.deletedCount} notifications` +
+    `${stops.deletedCount} places, ${messages.deletedCount} messages, ${notifications.deletedCount} notifications, ` +
+    `${ratings.deletedCount} ratings, ${templates.deletedCount} repeating rides` +
     (heldSeats.length ? `; returned seats on ${heldSeats.length} other ride(s)` : '') +
     '.'
 );

@@ -148,15 +148,27 @@ There are no driver or rider roles: any verified user can do both. Out of scope 
 
 ---
 
-## Phase 6: Ratings, Recurring Rides and Women-Only (Week 5)
-**Goal:** Trust and convenience features.
+## Phase 6: Ratings, Cost Summary and Repeating Rides (Week 5)
+**Goal:** Trust (ratings), transparency (where the money went) and convenience (repeating commutes).
 
-- [ ] `Rating` model, rate after a completed ride (once per pair per ride), update `ratingAvg`
-- [ ] Recurring rides: store a recurrence rule, `recurringRides.job.js` (node-cron) generates next-day instances
-- [ ] Women-only rides: already enforced on the server since Phase 3 (feed, search, detail, booking); extend the same rule to recurring rides
-- [ ] Cost-split display on RideDetails
+**Ratings**
+- [ ] `Rating` model: ride, rater, rated, raterRole, score 1 to 5, optional comment (up to 200 characters, plain text, phone numbers masked as in chat)
+- [ ] After a ride is completed, accepted riders rate the driver and the driver rates each accepted rider. Enforced on the server: only within 7 days of completion; never yourself; only people you shared an accepted booking with; one rating per (ride, rater, rated) via a unique index; no edits
+- [ ] `ratingAvg`, `ratingCount` and `ratingTotal` on the User are updated in one atomic update (an update with an aggregation pipeline), so simultaneous ratings can't skew the average. The average and count are public (feed cards, ride pages, requests); comments are shown only to the rated person, on their profile, without saying who wrote them
+- [ ] Completing a ride notifies the driver and accepted riders to rate; the rating page is reachable from the notification, My rides and My bookings
 
-**Checkpoint:** a daily 8:30 AM commute auto-appears each morning.
+**Ride summary (cost transparency)**
+- [ ] `GET /rides/:id/summary` for a completed ride, visible to the driver and accepted riders: distance, fuel cost (distance x fuel price when posted / mileage), people sharing (seats taken + the driver), and each accepted rider's quoted fare (riders see only their own fare by name)
+- [ ] The driver sees a plain line comparing total fares with the fuel cost: the app is for sharing costs, not profit. Nothing is paid in the app
+
+**Repeating rides**
+- [ ] `RecurringRide` template: the ride fields (with the stored route and fare), time of day, days of the week, start and end date (at most 8 weeks ahead), status (active, paused, stopped). Created from the composer's "Repeat" option; at most 3 active or paused templates per user
+- [ ] A node-cron job (Asia/Kolkata), run at server start and hourly, creates ordinary `Ride`s for the next 7 days. Idempotent: an upsert on (template, occurrenceDate) plus a partial unique index, so repeated or overlapping runs never duplicate a day. It reuses the template's route, so OSRM is not called again
+- [ ] Generated rides don't count towards the 10-posts-a-day limit, and inherit women-only, so the usual server-side checks (feed, search, detail, booking) apply to them
+- [ ] Template page with upcoming rides, Pause, Resume and Stop. Stopping cancels future rides that have no accepted bookings (pending requests are cancelled and those riders told); rides with accepted bookings are kept, because those riders were promised a seat, and the driver can still cancel them individually
+- [ ] Tests: who can rate whom and when, one rating per pair, the 7-day window, average and count (including simultaneous ratings), comment visibility, the summary numbers, idempotent generation, the 8-week and 3-template limits, pause and resume, stopping a template, and women-only inheritance
+
+**Checkpoint:** a weekday 8:30 commute appears on the feed every morning, and after a ride everyone can rate each other and see where the fuel money went.
 
 ---
 
@@ -215,7 +227,7 @@ There are no driver or rider roles: any verified user can do both. Out of scope 
 ## If Time Runs Short, Cut in This Order
 1. Analytics charts
 2. OSRM polylines (use straight lines)
-3. Recurring rides
+3. Repeating rides
 4. Web Push (keep email)
 
 **Never cut:** auth, matching, atomic booking, chat, live tracking, SOS and deployment.

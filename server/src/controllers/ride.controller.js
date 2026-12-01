@@ -1,34 +1,21 @@
 import { Ride } from '../models/Ride.js';
-import { Stop, toGeoPoint } from '../models/Stop.js';
 import { Booking } from '../models/Booking.js';
 import { Settings } from '../models/Settings.js';
 import { ApiError } from '../utils/ApiError.js';
-import { boundingBox, haversineKm } from '../utils/geo.js';
 import { quoteRide } from '../services/pricing.service.js';
 import { evaluateTrip } from '../services/trip.service.js';
 import { notify, indiaTime } from '../services/notification.service.js';
 import { bboxConditions } from '../services/matching.service.js';
-import { classifyDestination, sectionFilter, canSeeWomenOnly, visibilityFilter } from '../services/feed.service.js';
-import { MAX_RIDES_PER_DAY, CLASSIFY_MAX_DISTANCE_M, FEED_PAGE_SIZE, START_EARLY_MS, START_LATE_MS } from '../config/constants.js';
+import { sectionFilter, canSeeWomenOnly, visibilityFilter } from '../services/feed.service.js';
+import { buildRideFields } from '../services/ridePost.service.js';
+import { MAX_RIDES_PER_DAY, FEED_PAGE_SIZE, START_EARLY_MS, START_LATE_MS } from '../config/constants.js';
 import { clearLastLocation } from '../services/tracking.service.js';
+import { closeBookings } from '../services/rideClosing.service.js';
 import { emitToRide } from '../socket/index.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // What other users may see about a driver: name and rating only (no email, no gender).
 const DRIVER_FIELDS = 'name ratingAvg ratingCount';
-
-const toPlace = ({ lat, lng, label }) => ({ label, location: toGeoPoint({ lat, lng }) });
-
-// Area and type of the saved stop nearest to the destination (see feed.service.js).
-async function classify({ lat, lng }) {
-  const point = { type: 'Point', coordinates: [lng, lat] };
-  const [nearest] = await Stop.find({
-    approved: true,
-    location: { $near: { $geometry: point, $maxDistance: CLASSIFY_MAX_DISTANCE_M } },
-  }).limit(1);
-  const distanceM = nearest ? haversineKm(point.coordinates, nearest.location.coordinates) * 1000 : null;
-  return classifyDestination(nearest ? { stop: nearest, distanceM } : null);
-}
 
 // May this user see this ride? Women-only rides are hidden from anyone who
 // isn't female, and removed rides from everyone except the poster and admins.
@@ -37,22 +24,6 @@ function canView(user, ride) {
   if (isOwner || user.role === 'admin') return true;
   if (ride.womenOnly && !canSeeWomenOnly(user)) return false;
   return ride.status !== 'removed';
-}
-
-// Cancels every pending or accepted booking on a ride that is no longer
-// happening, and tells each of those riders.
-async function closeBookings(ride, cancelledBy) {
-  const affected = await Booking.find({ ride: ride._id, active: true }).distinct('rider');
-  await Booking.updateMany({ ride: ride._id, active: true }, { $set: { status: 'cancelled', active: false, cancelledBy } });
-
-  const how = cancelledBy === 'system' ? 'was removed by an admin' : 'was cancelled by the driver';
-  for (const rider of affected) {
-    await notify(rider, {
-      type: 'ride_cancelled',
-      text: `Your ride ${ride.origin.label} → ${ride.destination.label} on ${indiaTime(ride.departureTime)} ${how}`,
-      link: '/bookings',
-    });
-  }
 }
 
 // ---------- posting ----------
@@ -65,54 +36,24 @@ export async function quote(req, res) {
 
 // POST /api/rides
 export async function createRide(req, res) {
-  const { origin, destination, departureTime, seatsTotal, pricePerSeat, womenOnly, vehicleType, fuelType, mileageKmpl, note } =
-    req.body;
-
-  // Women-only rides: enforced here on the server, not just hidden in the UI.
-  if (womenOnly && !canSeeWomenOnly(req.user)) {
-    throw new ApiError(403, 'Only female users can post women-only rides');
-  }
-
   // At most 10 posts in any 24 hours (cancelled ones count too, so cancelling
   // and reposting can't be used to flood the feed).
-  const recent = await Ride.countDocuments({ driver: req.user._id, createdAt: { $gte: new Date(Date.now() - DAY_MS) } });
+  // Rides generated from a repeating template don't count (template: none).
+  const recent = await Ride.countDocuments({
+    driver: req.user._id,
+    createdAt: { $gte: new Date(Date.now() - DAY_MS) },
+    template: { $exists: false },
+  });
   if (recent >= MAX_RIDES_PER_DAY) {
     throw new ApiError(429, `You can post up to ${MAX_RIDES_PER_DAY} rides a day. Try again tomorrow.`);
   }
 
-  // Recalculate the route and fare on the server. Never trust a price or
-  // distance sent by the client, or a modified client could bypass the cap.
-  const { quote: q, route } = await quoteRide({ origin, destination, vehicleType, fuelType, mileageKmpl, seatsTotal });
-  if (pricePerSeat > q.maxPrice) {
-    throw new ApiError(400, `Price per seat can be at most Rs ${q.maxPrice} for this route`, [
-      { location: 'body', path: 'pricePerSeat', message: `At most Rs ${q.maxPrice}` },
-    ]);
-  }
-
+  // Women-only and price rules, road route and fare (see ridePost.service.js).
+  const fields = await buildRideFields(req.user, req.body);
   const ride = await Ride.create({
-    driver: req.user._id,
-    origin: toPlace(origin),
-    destination: toPlace(destination),
-    path: { type: 'LineString', coordinates: route.coordinates },
-    bbox: boundingBox(route.coordinates),
-    ...(await classify(destination)),
-    note,
-    departureTime,
-    seatsTotal,
-    seatsAvailable: seatsTotal, // nobody has booked yet
-    pricePerSeat,
-    womenOnly,
-    vehicleType,
-    fuelType,
-    mileageKmpl: q.mileageKmpl,
-    pricing: {
-      distanceKm: q.distanceKm,
-      durationMin: q.durationMin,
-      distanceSource: q.distanceSource,
-      fuelPricePerLitre: q.fuelPricePerLitre,
-      suggestedPrice: q.suggestedPrice,
-      maxPrice: q.maxPrice,
-    },
+    ...fields,
+    departureTime: req.body.departureTime,
+    seatsAvailable: fields.seatsTotal, // nobody has booked yet
   });
 
   await ride.populate('driver', DRIVER_FIELDS);
@@ -338,10 +279,76 @@ export async function endRide(req, res) {
   }
 
   // And tell the riders who travelled.
+  // And ask everyone who travelled to rate each other (Phase 6).
+  const rateLink = `/rides/${ride._id}/rate`;
   const accepted = await Booking.find({ ride: ride._id, status: 'accepted' }).select('rider');
   for (const b of accepted) {
-    await notify(b.rider, { type: 'ride_completed', text: `Your ride ${routeText(ride)} has ended`, link: '/bookings' });
+    await notify(b.rider, {
+      type: 'ride_completed',
+      text: `Your ride ${routeText(ride)} has ended. Rate your driver and see the cost summary.`,
+      link: rateLink,
+    });
+  }
+  if (accepted.length > 0) {
+    await notify(ride.driver, {
+      type: 'ride_completed',
+      text: `Your ride ${routeText(ride)} has ended. Rate your riders and see the cost summary.`,
+      link: rateLink,
+    });
   }
 
   res.json({ ok: true, ride });
+}
+
+// GET /api/rides/:id/summary: cost transparency for a completed ride.
+// Visible to the owner and to riders whose booking was accepted.
+//   fuel cost = distance x fuel price (when the ride was posted) / mileage
+// Riders see their own fare by name and others' fares without names.
+export async function rideSummary(req, res) {
+  const ride = await Ride.findById(req.params.id).select(
+    'driver status origin destination departureTime completedAt pricing mileageKmpl seatsTotal pricePerSeat'
+  );
+  if (!ride) throw new ApiError(404, 'Ride not found');
+
+  const accepted = await Booking.find({ ride: ride._id, status: 'accepted' })
+    .select('rider seats distanceKm farePerSeat fare')
+    .populate('rider', 'name');
+  const isOwner = ride.driver.equals(req.user._id);
+  const isRider = accepted.some((b) => b.rider._id.equals(req.user._id));
+  if (!isOwner && !isRider) throw new ApiError(404, 'Ride not found');
+  if (ride.status !== 'completed') throw new ApiError(409, 'The summary is available once the ride is completed');
+
+  const { distanceKm, fuelPricePerLitre } = ride.pricing;
+  const fuelCost = Math.round((distanceKm * fuelPricePerLitre) / ride.mileageKmpl);
+  const seatsTaken = accepted.reduce((sum, b) => sum + b.seats, 0);
+  const totalFares = accepted.reduce((sum, b) => sum + b.fare, 0);
+
+  res.json({
+    ok: true,
+    summary: {
+      route: routeText(ride),
+      completedAt: ride.completedAt,
+      distanceKm,
+      fuelPricePerLitre,
+      mileageKmpl: ride.mileageKmpl,
+      fuelCost,
+      seatsTaken,
+      peopleSharing: seatsTaken + 1, // the riders' seats plus the driver
+      fares: accepted.map((b) => {
+        const mine = b.rider._id.equals(req.user._id);
+        return {
+          name: isOwner ? b.rider.name : mine ? 'You' : 'Another rider',
+          mine,
+          seats: b.seats,
+          distanceKm: b.distanceKm,
+          farePerSeat: b.farePerSeat,
+          fare: b.fare,
+        };
+      }),
+      totalFares,
+      // Owner only: how much of the fuel they paid themselves (negative =
+      // fares came to more than the fuel, which the 120% cap keeps small).
+      ...(isOwner && { driverShare: fuelCost - totalFares }),
+    },
+  });
 }
