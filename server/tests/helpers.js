@@ -16,9 +16,69 @@ import { Stop } from '../src/models/Stop.js';
 import { Ride } from '../src/models/Ride.js';
 import { Booking } from '../src/models/Booking.js';
 import { Settings } from '../src/models/Settings.js';
+import { Message } from '../src/models/Message.js';
+import { Notification } from '../src/models/Notification.js';
 import { AUTH_COOKIE } from '../src/utils/tokens.js';
+import { io as ioClient } from 'socket.io-client';
 
 export const API = process.env.TEST_API_URL || `http://localhost:${env.PORT}/api`;
+const SOCKET_URL = API.replace(/\/api$/, '');
+
+// ---------- sockets ----------
+
+// Opens a Socket.io connection as `who` (or with no login if who is null),
+// sending the login cookie exactly like a browser would. Resolves once
+// connected; rejects with the server's error (e.g. "unauthorized").
+export function connectSocket(who, { cookie } = {}) {
+  const socket = ioClient(SOCKET_URL, {
+    transports: ['websocket'],
+    forceNew: true, // a separate connection per call, like separate browsers
+    reconnection: false,
+    extraHeaders: (cookie ?? who?.cookie) ? { Cookie: cookie ?? who.cookie } : {},
+  });
+  return new Promise((resolve, reject) => {
+    socket.once('connect', () => resolve(socket));
+    socket.once('connect_error', (err) => {
+      socket.close();
+      reject(err);
+    });
+  });
+}
+
+// Waits for one `event` on `socket` (optionally one that passes `match`).
+// Rejects after `ms`, so a missing event fails the test instead of hanging.
+export function nextEvent(socket, event, match = () => true, ms = 4000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off(event, handler);
+      reject(new Error(`no "${event}" within ${ms} ms`));
+    }, ms);
+    function handler(data) {
+      if (!match(data)) return;
+      clearTimeout(timer);
+      socket.off(event, handler);
+      resolve(data);
+    }
+    socket.on(event, handler);
+  });
+}
+
+// Collects every `event` for `ms`, to prove something did NOT arrive.
+export function collectEvents(socket, event, ms = 800) {
+  const seen = [];
+  const handler = (data) => seen.push(data);
+  socket.on(event, handler);
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      socket.off(event, handler);
+      resolve(seen);
+    }, ms)
+  );
+}
+
+// Asks to join a booking's chat room; resolves with the server's { ok } reply.
+export const joinBooking = (socket, bookingId) =>
+  new Promise((resolve) => socket.emit('booking:join', bookingId, resolve));
 
 const runId = crypto.randomBytes(3).toString('hex'); // keeps parallel runs apart
 const created = []; // ids of users made by this test file
@@ -112,7 +172,10 @@ export async function snapshotSettings() {
 
 export async function cleanup(settingsSnapshot) {
   const rides = await Ride.find({ driver: { $in: created } }).distinct('_id');
-  await Booking.deleteMany({ $or: [{ rider: { $in: created } }, { ride: { $in: rides } }] });
+  const bookings = await Booking.find({ $or: [{ rider: { $in: created } }, { ride: { $in: rides } }] }).distinct('_id');
+  await Message.deleteMany({ $or: [{ booking: { $in: bookings } }, { sender: { $in: created } }] });
+  await Notification.deleteMany({ user: { $in: created } });
+  await Booking.deleteMany({ _id: { $in: bookings } });
   await Ride.deleteMany({ driver: { $in: created } });
   await Stop.deleteMany({ createdBy: { $in: created } });
   await User.deleteMany({ _id: { $in: created } });

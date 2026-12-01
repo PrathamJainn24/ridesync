@@ -94,18 +94,30 @@ There are no driver or rider roles: any verified user can do both. Out of scope 
 
 ---
 
-## Phase 4: Real-Time Layer, Chat and Notifications (Week 3-4)
-**Goal:** Students coordinate in-app and never need to call.
+## Phase 4: Real-Time Updates, Notifications and Chat (Week 3-4)
+**Goal:** Students coordinate in the app and never need to call; changes show up without refreshing.
 
-- [ ] Socket.io server with JWT handshake auth and per-ride and per-booking rooms
-- [ ] `Message` model and chat socket (send, history, read receipts)
-- [ ] `ChatWindow` and `QuickReplies` ("I'm at the gate", "Running 5 min late")
-- [ ] Real-time `booking:requested` and `booking:updated` events
-- [ ] Email notifications for key events
-- [ ] Web Push: service worker, VAPID keys, subscription endpoint
-- [ ] `SocketContext` with reconnect handling
+**Real-time connection (Socket.io)**
+- [ ] One HTTP server for Express and Socket.io; the Vite dev proxy forwards `/socket.io` with `ws: true`
+- [ ] Each socket is authenticated from the same httpOnly login cookie as the API (`cookie-parser` on the handshake, then the shared `userFromToken`); unauthenticated connections are refused
+- [ ] Rooms: `user:<id>` (joined on connect: notifications, unread badges) and `booking:<id>` (joined only after the server checks the user is that booking's rider or driver). Clients can't join rooms themselves
+- [ ] The client reconnects automatically; every (re)connect re-fetches notifications, unread counts and any open chat, and rejoins the chat room
 
-**Checkpoint:** two browser windows chat live and booking status updates without refresh.
+**Notifications**
+- [ ] `Notification` model: user, type, text, link, read, createdAt. Stored (survives refresh and logout) and pushed live as `notification:new` with the server's unread count
+- [ ] Created when: someone requests a seat on your ride; your request is accepted, declined or cancelled; a booking on your ride is cancelled; a ride you booked is cancelled or removed; a chat message arrives while you're not in that chat (one notification per chat, updated, not one per message)
+- [ ] Navbar bell: unread count, dropdown of the latest 20, "Mark all as read", clicking opens the linked page
+- [ ] Email notifications: out of scope for now
+
+**Chat**
+- [ ] `Message` model: booking, sender, text (plain text, trimmed, 1 to 500 characters), createdAt, readAt
+- [ ] One chat per booking, between the ride's driver and the rider; writable while the ride is scheduled or active AND the booking is pending or accepted; read-only history once the ride is completed, cancelled or removed, or the booking is declined or cancelled
+- [ ] Messages are sent with `POST /bookings/:id/messages` (validated, participants only, 30 per minute per user) and delivered live to the booking room; `PATCH /bookings/:id/messages/read` sets `readAt` and sends a "Seen" receipt
+- [ ] Chat window with history, live messages, read receipts and quick replies ("I'm at the pickup point", "Running 5 minutes late", "Where are you?", "Thanks!"); unread badges on My bookings, My rides and their navbar links
+- [ ] No phone numbers anywhere: there is no field for one, and the chat is the only way to coordinate. Phone-number-like text in messages (10 or more digits, optionally separated by spaces or dashes, with or without +91) is replaced by "[number hidden]" on the server before saving, and the sender is told
+- [ ] Tests (socket.io-client): socket authentication, a stranger refused the booking room, a message reaching the other person live, history and unread counts, read receipts, the message rate limit, read-only chat after a decline or cancellation, phone-number masking, and notifications on request, accept, decline and cancel
+
+**Checkpoint:** two browser windows chat live, and booking changes show up on the other side without a refresh.
 
 ---
 
@@ -180,11 +192,12 @@ There are no driver or rider roles: any verified user can do both. Out of scope 
 1. **Double-booking prevention:** atomic conditional update on `seatsAvailable`.
 2. **Matching:** the rider's pickup and drop must each be within the match radius of the ride's route line (point-to-segment distance), and the pickup must come first along the line. A bounding-box prefilter in MongoDB keeps the exact maths to a few candidates.
 3. **Instant places without duplicates:** a `$near` query on the 2dsphere index finds stops within 75 m and asks "Did you mean X?", and a per-user daily limit stops spam. Rides copy each place's label and point, so hiding or deleting a stop never breaks a ride.
-4. **Live tracking:** throttled geolocation, socket rooms, cleanup on disconnect.
-5. **Why chat instead of calls:** privacy and zero cost, with quick replies for speed.
-6. **Women-only enforcement:** server-side checks in the feed, search, detail page and booking.
-7. **Share link security:** signed, expiring, read-only token.
-8. **Scaling idea:** Redis adapter for Socket.io across instances, and a GeoJSON index for stop lookups.
+4. **Real-time and chat:** sockets are authenticated from the login cookie; a booking's chat room is joined only after a server-side check, and clients can't join rooms themselves. Messages go through the API (validation, rate limit), then are pushed live. After a reconnect, the client re-fetches what it missed.
+5. **Live tracking:** throttled geolocation, socket rooms, cleanup on disconnect.
+6. **Why chat instead of calls:** privacy and zero cost, with quick replies for speed.
+7. **Women-only enforcement:** server-side checks in the feed, search, detail page and booking.
+8. **Share link security:** signed, expiring, read-only token.
+9. **Scaling idea:** Redis adapter for Socket.io across instances, and a GeoJSON index for stop lookups.
 
 ## If Time Runs Short, Cut in This Order
 1. Analytics charts

@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
-import { Message } from '../models/Message.js';
+import { Message, MESSAGE_MAX_LENGTH } from '../models/Message.js';
+import { maskPhoneNumbers } from '../utils/maskPhoneNumbers.js';
 import { Booking } from '../models/Booking.js';
 import { Ride } from '../models/Ride.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
-import { loadBookingWithRide, roleIn, otherPerson, chatIsOpen, chatLink } from '../services/chat.service.js';
+import { loadBookingWithRide, roleIn, otherPerson, chatIsOpen, chatClosedReason, chatLink } from '../services/chat.service.js';
 import { emitToBooking, emitToUser, isInBookingRoom } from '../socket/index.js';
 import { notifyMessage } from '../services/notification.service.js';
 
@@ -29,6 +30,7 @@ export async function getMessages(req, res) {
     messages,
     chat: {
       open: chatIsOpen(booking),
+      closedReason: chatClosedReason(booking), // null while open
       role,
       me: req.user._id,
       otherName: other?.name ?? 'Deleted user',
@@ -42,9 +44,19 @@ export async function getMessages(req, res) {
 // POST /api/bookings/:id/messages { text }
 export async function sendMessage(req, res) {
   const { booking, role } = await loadChat(req.params.id, req.user);
-  if (!chatIsOpen(booking)) throw new ApiError(409, 'This ride has ended, so the chat is read-only');
+  const closed = chatClosedReason(booking);
+  if (closed) throw new ApiError(409, closed);
 
-  const message = await Message.create({ booking: booking._id, sender: req.user._id, text: req.body.text });
+  // Hide phone numbers BEFORE saving, so the real number is never stored,
+  // pushed to the other person, or put in a notification. "[number hidden]"
+  // can be a few characters longer than the digits it replaces, so the
+  // result is cut back to the 500-character limit if needed.
+  const { text, masked } = maskPhoneNumbers(req.body.text);
+  const message = await Message.create({
+    booking: booking._id,
+    sender: req.user._id,
+    text: text.slice(0, MESSAGE_MAX_LENGTH),
+  });
 
   // Live delivery: everyone with this chat open (both people, any tab).
   emitToBooking(booking._id, 'message:new', message);
@@ -62,7 +74,8 @@ export async function sendMessage(req, res) {
     });
   }
 
-  res.status(201).json({ ok: true, message });
+  // masked: true lets the sender's app show "numbers are hidden".
+  res.status(201).json({ ok: true, message, masked });
 }
 
 // PATCH /api/bookings/:id/messages/read: "I've seen everything the other

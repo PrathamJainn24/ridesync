@@ -21,9 +21,21 @@ export function roleIn(booking, userId) {
 // The other person on the booking.
 export const otherPerson = (booking, role) => (role === 'rider' ? booking.ride.driver : booking.rider);
 
-// The chat can be written to from the moment the request is sent until the
-// ride is completed or cancelled; after that it's read-only history.
-export const chatIsOpen = (booking) => ['scheduled', 'active'].includes(booking.ride.status);
+// Why a chat is read-only, or null if it's open. A chat can be written to
+// from the moment the request is sent, while the ride is still going ahead
+// AND the booking is still pending or accepted. After that it's read-only
+// history: a declined rider, for example, can't keep messaging the driver.
+export function chatClosedReason(booking) {
+  const ride = booking.ride.status;
+  if (ride === 'completed') return 'This ride is over, so the chat is read-only.';
+  if (ride === 'cancelled') return 'This ride was cancelled, so the chat is read-only.';
+  if (ride === 'removed') return 'This ride was removed, so the chat is read-only.';
+  if (booking.status === 'declined') return 'This request was declined, so the chat is read-only.';
+  if (booking.status === 'cancelled') return 'This booking was cancelled, so the chat is read-only.';
+  return null;
+}
+
+export const chatIsOpen = (booking) => chatClosedReason(booking) === null;
 
 // Where each person opens this chat: riders from My bookings, drivers from My rides.
 export const chatLink = (bookingId, role) =>

@@ -19,6 +19,7 @@ export default function ChatWindow({ bookingId, onClose, onRead }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState(''); // e.g. "phone numbers are hidden"
   const [sending, setSending] = useState(false);
   const listRef = useRef(null);
 
@@ -88,12 +89,21 @@ export default function ChatWindow({ bookingId, onClose, onRead }) {
     if (!trimmed) return;
     setSending(true);
     setError('');
+    setNotice('');
     try {
-      const { message } = await apiPost(`/api/bookings/${bookingId}/messages`, { text: trimmed });
+      const { message, masked } = await apiPost(`/api/bookings/${bookingId}/messages`, { text: trimmed });
       setMessages((list) => (list.some((x) => x._id === message._id) ? list : [...list, message]));
       setText('');
+      // The server replaced something that looked like a phone number.
+      if (masked) setNotice('Phone numbers are hidden in chat. Please coordinate here instead.');
     } catch (err) {
-      setError(err.message); // e.g. "You're sending messages too fast", or read-only
+      if (err.status === 409) {
+        // The chat closed since we opened it (request declined, booking or
+        // ride cancelled): switch to read-only with the server's reason.
+        setChat((c) => (c ? { ...c, open: false, closedReason: err.message } : c));
+      } else {
+        setError(err.message); // e.g. "You're sending messages too fast"
+      }
     } finally {
       setSending(false);
     }
@@ -134,9 +144,10 @@ export default function ChatWindow({ bookingId, onClose, onRead }) {
         </ol>
 
         {error && <p className="alert error" role="alert">{error}</p>}
+        {notice && <p className="chat-status small" role="status">{notice}</p>}
 
         {chat && !chat.open ? (
-          <p className="chat-status">This ride has ended, so the chat is read-only.</p>
+          <p className="chat-status">{chat.closedReason ?? 'This chat is read-only.'}</p>
         ) : (
           <>
             <div className="quick-replies">
