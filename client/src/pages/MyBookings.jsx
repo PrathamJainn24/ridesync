@@ -1,22 +1,36 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiGet, apiPatch } from '../api/client.js';
 import { BOOKING_STATUS_LABELS, STATUS_LABELS } from '../constants.js';
 import { formatDateTime, ratingText, routeWords, rupees, seatsText } from '../utils/format.js';
+import { useSocket, useSocketEvent } from '../context/SocketContext.jsx';
+import { useUnreadCounts } from '../hooks/useUnreadCounts.js';
+import ChatWindow from '../components/ChatWindow.jsx';
+import ChatButton from '../components/ChatButton.jsx';
 
 // Seats you've requested on other people's rides.
 export default function MyBookings() {
   const [bookings, setBookings] = useState(null);
   const [error, setError] = useState('');
+  const { connectCount } = useSocket();
+  const { counts, refresh: refreshCounts } = useUnreadCounts();
+  // ?chat=<bookingId> opens that chat (notification links use this).
+  const [params, setParams] = useSearchParams();
+  const chatId = params.get('chat');
 
   const load = () =>
     apiGet('/api/bookings/mine')
       .then((d) => setBookings(d.bookings))
       .catch((err) => setError(err.message));
 
+  // Load on open and after every reconnect (to catch up on missed changes).
   useEffect(() => {
     load();
-  }, []);
+  }, [connectCount]);
+
+  // A notification means something changed (accepted, declined, cancelled):
+  // reload so the statuses on this page are current.
+  useSocketEvent('notification:new', load);
 
   async function cancel(b) {
     const text = b.status === 'accepted' ? 'Cancel this booking? Your seat goes back to the driver.' : 'Withdraw this request?';
@@ -59,14 +73,29 @@ export default function MyBookings() {
               You: {b.pickup.label} → {b.drop.label} · {seatsText(b.seats)} · {b.distanceKm} km ·{' '}
               <strong>{rupees(b.fare)}</strong> <span className="muted small">(pay the driver directly)</span>
             </p>
-            {(b.status === 'pending' || b.status === 'accepted') && (
-              <button type="button" className="secondary small" onClick={() => cancel(b)}>
-                {b.status === 'pending' ? 'Withdraw request' : 'Cancel booking'}
-              </button>
-            )}
+            <div className="button-row">
+              <ChatButton unread={counts[b._id]} onClick={() => setParams({ chat: b._id })} />
+              {(b.status === 'pending' || b.status === 'accepted') && (
+                <button type="button" className="secondary small" onClick={() => cancel(b)}>
+                  {b.status === 'pending' ? 'Withdraw request' : 'Cancel booking'}
+                </button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
+
+      {chatId && (
+        <ChatWindow
+          key={chatId}
+          bookingId={chatId}
+          onRead={refreshCounts}
+          onClose={() => {
+            setParams({});
+            refreshCounts();
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiGet, apiPatch } from '../api/client.js';
 import { STATUS_LABELS, BOOKING_STATUS_LABELS } from '../constants.js';
 import { formatDateTime, ratingText, routeWords, rupees, seatsText } from '../utils/format.js';
+import { useSocket, useSocketEvent } from '../context/SocketContext.jsx';
+import { useUnreadCounts } from '../hooks/useUnreadCounts.js';
+import ChatWindow from '../components/ChatWindow.jsx';
+import ChatButton from '../components/ChatButton.jsx';
 
 // Rides you've posted, each with the seat requests on it.
 export default function MyRides() {
@@ -10,6 +14,11 @@ export default function MyRides() {
   const [bookings, setBookings] = useState([]); // requests on my rides
   const [status, setStatus] = useState(''); // '' = all statuses
   const [error, setError] = useState('');
+  const { connectCount } = useSocket();
+  const { counts, refresh: refreshCounts } = useUnreadCounts();
+  // ?chat=<bookingId> opens that chat (notification links use this).
+  const [params, setParams] = useSearchParams();
+  const chatId = params.get('chat');
 
   async function load() {
     try {
@@ -24,13 +33,22 @@ export default function MyRides() {
     }
   }
 
+  // Show "Loading…" only when the filter changes.
   useEffect(() => {
     setRides(null);
     setError('');
-    load();
-    // load uses status, which is the dependency
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
+
+  // Load when the filter changes, and quietly again after every reconnect
+  // (to catch up on requests or cancellations missed while offline).
+  useEffect(() => {
+    load();
+    // load uses status, which is a dependency
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, connectCount]);
+
+  // A notification means a request came in or something was cancelled.
+  useSocketEvent('notification:new', load);
 
   // Run an action, then reload, so seats and statuses match the server.
   async function act(action, confirmText) {
@@ -96,6 +114,7 @@ export default function MyRides() {
                           <span className={`badge ${b.status}`}>{BOOKING_STATUS_LABELS[b.status]}</span>
                         </div>
                         <div className="button-row">
+                          <ChatButton unread={counts[b._id]} onClick={() => setParams({ chat: b._id })} />
                           {b.status === 'pending' && (
                             <>
                               <button type="button" className="small" onClick={() => act(() => apiPatch(`/api/bookings/${b._id}/accept`))}>
@@ -135,6 +154,18 @@ export default function MyRides() {
           );
         })}
       </ul>
+
+      {chatId && (
+        <ChatWindow
+          key={chatId}
+          bookingId={chatId}
+          onRead={refreshCounts}
+          onClose={() => {
+            setParams({});
+            refreshCounts();
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -4,7 +4,9 @@
 //   npm run remove-test-users
 //
 // Only the exact emails in testUsers.common.js are touched. For those users:
-//   - bookings they made, and all bookings on rides they posted
+//   - bookings they made, and all bookings on rides they posted, with the
+//     chat messages on those bookings
+//   - their notifications
 //   - rides they posted
 //   - places (stops) they added
 //   - the users themselves
@@ -20,6 +22,8 @@ const { User } = await import('../models/User.js');
 const { Ride } = await import('../models/Ride.js');
 const { Booking } = await import('../models/Booking.js');
 const { Stop } = await import('../models/Stop.js');
+const { Message } = await import('../models/Message.js');
+const { Notification } = await import('../models/Notification.js');
 
 await connectDB();
 
@@ -38,14 +42,18 @@ for (const b of heldSeats) {
   await Ride.updateOne({ _id: b.ride }, { $inc: { seatsAvailable: b.seats } });
 }
 
-const bookings = await Booking.deleteMany({ $or: [{ rider: { $in: userIds } }, { ride: { $in: testRideIds } }] });
+const bookingFilter = { $or: [{ rider: { $in: userIds } }, { ride: { $in: testRideIds } }] };
+const bookingIds = await Booking.find(bookingFilter).distinct('_id');
+const messages = await Message.deleteMany({ $or: [{ booking: { $in: bookingIds } }, { sender: { $in: userIds } }] });
+const notifications = await Notification.deleteMany({ user: { $in: userIds } });
+const bookings = await Booking.deleteMany(bookingFilter);
 const rides = await Ride.deleteMany({ driver: { $in: userIds } });
 const stops = await Stop.deleteMany({ createdBy: { $in: userIds } });
 const users = await User.deleteMany({ _id: { $in: userIds } });
 
 console.log(
   `Removed ${users.deletedCount} test users, ${rides.deletedCount} rides, ${bookings.deletedCount} bookings, ` +
-    `${stops.deletedCount} places` +
+    `${stops.deletedCount} places, ${messages.deletedCount} messages, ${notifications.deletedCount} notifications` +
     (heldSeats.length ? `; returned seats on ${heldSeats.length} other ride(s)` : '') +
     '.'
 );

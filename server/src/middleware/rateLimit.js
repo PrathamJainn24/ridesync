@@ -26,6 +26,17 @@ export const geocodeLimiter = rateLimit({
   handler: (req, res, next) => next(new ApiError(429, 'Too many searches. Wait a minute and try again.')),
 });
 
+// Chat: 30 messages a minute per user, across all their chats. Plenty for a
+// real conversation; stops a script from spamming someone.
+export const messageLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user._id.toString(),
+  handler: (req, res, next) => next(new ApiError(429, "You're sending messages too fast. Wait a moment.")),
+});
+
 // Reverse geocoding and road routes: these fire as you move pins around,
 // so allow more (60 a minute per user). The real protection for the outside
 // services is the 1-per-second gate and the cache in the services.
