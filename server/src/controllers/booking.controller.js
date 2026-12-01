@@ -4,9 +4,12 @@ import { toGeoPoint } from '../models/Stop.js';
 import { ApiError } from '../utils/ApiError.js';
 import { evaluateTrip } from '../services/trip.service.js';
 import { canSeeWomenOnly } from '../services/feed.service.js';
+import { notify } from '../services/notification.service.js';
 
 const PERSON_FIELDS = 'name ratingAvg ratingCount'; // what each side sees about the other
 const toPlace = ({ lat, lng, label }) => ({ label, location: toGeoPoint({ lat, lng }) });
+const seatsText = (n) => `${n} seat${n === 1 ? '' : 's'}`;
+const tripText = (b) => `${b.pickup.label} → ${b.drop.label}`;
 
 // POST /api/bookings: a rider asks for seats. Nothing is reserved yet; seats
 // are only taken when the driver accepts.
@@ -41,6 +44,11 @@ export async function createBooking(req, res) {
       distanceKm: trip.segmentKm,
       farePerSeat: trip.fare.farePerSeat,
       fare: trip.fare.fare,
+    });
+    await notify(ride.driver, {
+      type: 'booking_requested',
+      text: `${req.user.name} asked for ${seatsText(seats)}: ${tripText(booking)}`,
+      link: `/rides/mine?chat=${booking._id}`,
     });
     res.status(201).json({ ok: true, booking });
   } catch (err) {
@@ -92,6 +100,11 @@ export async function acceptBooking(req, res) {
     throw new ApiError(409, 'This request was changed a moment ago. Refresh and try again.');
   }
 
+  await notify(accepted.rider, {
+    type: 'booking_accepted',
+    text: `${req.user.name} accepted your request: ${tripText(accepted)}`,
+    link: `/bookings?chat=${accepted._id}`,
+  });
   res.json({ ok: true, booking: accepted, seatsAvailable: ride.seatsAvailable });
 }
 
@@ -106,6 +119,11 @@ export async function declineBooking(req, res) {
     { new: true }
   );
   if (!declined) throw new ApiError(409, 'Only pending requests can be declined');
+  await notify(declined.rider, {
+    type: 'booking_declined',
+    text: `${req.user.name} declined your request: ${tripText(declined)}`,
+    link: '/bookings',
+  });
   res.json({ ok: true, booking: declined });
 }
 
@@ -128,6 +146,21 @@ export async function cancelBooking(req, res) {
   if (before.status === 'accepted') {
     await Ride.updateOne({ _id: booking.ride._id }, { $inc: { seatsAvailable: before.seats } });
   }
+  // Tell the other side.
+  if (isRider) {
+    await notify(booking.ride.driver, {
+      type: 'booking_cancelled',
+      text: `${req.user.name} cancelled their ${before.status === 'accepted' ? 'booking' : 'request'}: ${tripText(before)}`,
+      link: '/rides/mine',
+    });
+  } else {
+    await notify(booking.rider, {
+      type: 'booking_cancelled',
+      text: `${req.user.name} cancelled your ${before.status === 'accepted' ? 'booking' : 'request'}: ${tripText(before)}`,
+      link: '/bookings',
+    });
+  }
+
   const after = await Booking.findById(booking._id);
   res.json({ ok: true, booking: after });
 }

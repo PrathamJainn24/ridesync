@@ -18,6 +18,14 @@ export default defineConfig(({ mode }) => {
           target: env.API_PROXY_TARGET || 'http://localhost:5000',
           changeOrigin: true,
         },
+        // Socket.io's path. ws: true also forwards the WebSocket upgrade, not
+        // just ordinary HTTP requests. The login cookie goes along with it,
+        // because to the browser this is still the same origin (port 5173).
+        '/socket.io': {
+          target: env.API_PROXY_TARGET || 'http://localhost:5000',
+          changeOrigin: true,
+          ws: true,
+        },
       },
     },
   };

@@ -3,10 +3,10 @@ import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AUTH_COOKIE, verifyJwt } from '../utils/tokens.js';
 
-// Protects a route: only logged-in, verified users get through.
-// On success, req.user is the full user document from the database.
-export const requireAuth = asyncHandler(async (req, res, next) => {
-  const token = req.cookies?.[AUTH_COOKIE];
+// Turns the login cookie's token into a verified user, or throws a 401.
+// Used by requireAuth (HTTP) AND by the Socket.io handshake, so both check
+// logins in exactly the same way.
+export async function userFromToken(token) {
   if (!token) throw new ApiError(401, 'Please log in');
 
   let payload;
@@ -20,8 +20,13 @@ export const requireAuth = asyncHandler(async (req, res, next) => {
   // deleted user, or a role change, takes effect on the very next request.
   const user = await User.findById(payload.sub);
   if (!user || !user.verified) throw new ApiError(401, 'Please log in');
+  return user;
+}
 
-  req.user = user;
+// Protects a route: only logged-in, verified users get through.
+// On success, req.user is the full user document from the database.
+export const requireAuth = asyncHandler(async (req, res, next) => {
+  req.user = await userFromToken(req.cookies?.[AUTH_COOKIE]);
   next();
 });
 

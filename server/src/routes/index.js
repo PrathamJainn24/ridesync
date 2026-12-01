@@ -7,6 +7,7 @@ import rideRoutes from './ride.routes.js';
 import settingsRoutes from './settings.routes.js';
 import geocodeRoutes from './geocode.routes.js';
 import bookingRoutes from './booking.routes.js';
+import notificationRoutes from './notification.routes.js';
 
 // Every API route is mounted here, under /api (see app.js).
 const router = Router();
@@ -19,5 +20,6 @@ router.use('/rides', rideRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/geocode', geocodeRoutes);
 router.use('/bookings', bookingRoutes);
+router.use('/notifications', notificationRoutes);
 
 export default router;

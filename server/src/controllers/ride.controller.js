@@ -6,6 +6,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { boundingBox, haversineKm } from '../utils/geo.js';
 import { quoteRide } from '../services/pricing.service.js';
 import { evaluateTrip } from '../services/trip.service.js';
+import { notify, indiaTime } from '../services/notification.service.js';
 import { bboxConditions } from '../services/matching.service.js';
 import { classifyDestination, sectionFilter, canSeeWomenOnly, visibilityFilter } from '../services/feed.service.js';
 import { MAX_RIDES_PER_DAY, CLASSIFY_MAX_DISTANCE_M, FEED_PAGE_SIZE } from '../config/constants.js';
@@ -36,9 +37,21 @@ function canView(user, ride) {
   return ride.status !== 'removed';
 }
 
-// Cancels every pending or accepted booking on a ride that is no longer happening.
-const closeBookings = (rideId, cancelledBy) =>
-  Booking.updateMany({ ride: rideId, active: true }, { $set: { status: 'cancelled', active: false, cancelledBy } });
+// Cancels every pending or accepted booking on a ride that is no longer
+// happening, and tells each of those riders.
+async function closeBookings(ride, cancelledBy) {
+  const affected = await Booking.find({ ride: ride._id, active: true }).distinct('rider');
+  await Booking.updateMany({ ride: ride._id, active: true }, { $set: { status: 'cancelled', active: false, cancelledBy } });
+
+  const how = cancelledBy === 'system' ? 'was removed by an admin' : 'was cancelled by the driver';
+  for (const rider of affected) {
+    await notify(rider, {
+      type: 'ride_cancelled',
+      text: `Your ride ${ride.origin.label} → ${ride.destination.label} on ${indiaTime(ride.departureTime)} ${how}`,
+      link: '/bookings',
+    });
+  }
+}
 
 // ---------- posting ----------
 
@@ -223,7 +236,7 @@ export async function cancelRide(req, res) {
     throw own ? new ApiError(409, 'Only scheduled rides can be cancelled') : new ApiError(404, 'Ride not found');
   }
 
-  await closeBookings(ride._id, 'driver');
+  await closeBookings(ride, 'driver');
   res.json({ ok: true, ride });
 }
 
@@ -237,6 +250,6 @@ export async function removeRide(req, res) {
   ).select('-path -bbox');
   if (!ride) throw new ApiError(404, 'Ride not found or already removed');
 
-  await closeBookings(ride._id, 'system');
+  await closeBookings(ride, 'system');
   res.json({ ok: true, ride });
 }

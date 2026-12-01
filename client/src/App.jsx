@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { SocketProvider } from './context/SocketContext.jsx';
 import NavBar from './components/NavBar.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Home from './pages/Home.jsx';
@@ -22,27 +23,30 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <NavBar />
-        <main className="container">
-          <Routes>
-            {/* Home: the ride feed when logged in, a welcome page otherwise */}
-            <Route path="/" element={<Home />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            {/* The link in the verification email points here */}
-            <Route path="/verify-email" element={<VerifyEmail />} />
-            <Route path="/profile" element={protect(<Profile />)} />
-            <Route path="/rides/new" element={protect(<PostRide />)} />
-            <Route path="/rides/mine" element={protect(<MyRides />)} />
-            {/* React Router prefers exact paths like /rides/new over /rides/:id */}
-            <Route path="/rides/:id" element={protect(<RideDetail />)} />
-            <Route path="/search" element={protect(<SearchRides />)} />
-            <Route path="/bookings" element={protect(<MyBookings />)} />
-            <Route path="/places/new" element={protect(<AddPlace />)} />
-            <Route path="/admin" element={protect(<Admin />, 'admin')} />
-            <Route path="*" element={<p>Page not found.</p>} />
-          </Routes>
-        </main>
+        {/* Inside AuthProvider: the socket connects only while someone is logged in */}
+        <SocketProvider>
+          <NavBar />
+          <main className="container">
+            <Routes>
+              {/* Home: the ride feed when logged in, a welcome page otherwise */}
+              <Route path="/" element={<Home />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              {/* The link in the verification email points here */}
+              <Route path="/verify-email" element={<VerifyEmail />} />
+              <Route path="/profile" element={protect(<Profile />)} />
+              <Route path="/rides/new" element={protect(<PostRide />)} />
+              <Route path="/rides/mine" element={protect(<MyRides />)} />
+              {/* React Router prefers exact paths like /rides/new over /rides/:id */}
+              <Route path="/rides/:id" element={protect(<RideDetail />)} />
+              <Route path="/search" element={protect(<SearchRides />)} />
+              <Route path="/bookings" element={protect(<MyBookings />)} />
+              <Route path="/places/new" element={protect(<AddPlace />)} />
+              <Route path="/admin" element={protect(<Admin />, 'admin')} />
+              <Route path="*" element={<p>Page not found.</p>} />
+            </Routes>
+          </main>
+        </SocketProvider>
       </AuthProvider>
     </BrowserRouter>
   );
