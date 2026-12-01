@@ -13,6 +13,7 @@ import MyRides from './pages/MyRides.jsx';
 import RideDetail from './pages/RideDetail.jsx';
 import SearchRides from './pages/SearchRides.jsx';
 import MyBookings from './pages/MyBookings.jsx';
+import LiveRide from './pages/LiveRide.jsx';
 import AddPlace from './pages/AddPlace.jsx';
 import Admin from './pages/Admin.jsx';
 
@@ -41,6 +42,8 @@ export default function App() {
               <Route path="/rides/:id" element={protect(<RideDetail />)} />
               <Route path="/search" element={protect(<SearchRides />)} />
               <Route path="/bookings" element={protect(<MyBookings />)} />
+              {/* The rider's live tracking page for one accepted booking */}
+              <Route path="/bookings/:id/live" element={protect(<LiveRide />)} />
               <Route path="/places/new" element={protect(<AddPlace />)} />
               <Route path="/admin" element={protect(<Admin />, 'admin')} />
               <Route path="*" element={<p>Page not found.</p>} />

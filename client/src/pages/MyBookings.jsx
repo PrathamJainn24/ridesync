@@ -74,6 +74,12 @@ export default function MyBookings() {
               <strong>{rupees(b.fare)}</strong> <span className="muted small">(pay the driver directly)</span>
             </p>
             <div className="button-row">
+              {/* Live tracking: for accepted bookings on rides that haven't finished. */}
+              {b.status === 'accepted' && ['scheduled', 'active'].includes(b.ride.status) && (
+                <Link to={`/bookings/${b._id}/live`} className={`button small ${b.ride.status === 'active' ? '' : 'secondary'}`}>
+                  {b.ride.status === 'active' ? 'Track live' : 'Live page'}
+                </Link>
+              )}
               <ChatButton unread={counts[b._id]} onClick={() => setParams({ chat: b._id })} />
               {(b.status === 'pending' || b.status === 'accepted') && (
                 <button type="button" className="secondary small" onClick={() => cancel(b)}>

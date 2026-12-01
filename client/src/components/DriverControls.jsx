@@ -1,5 +1,10 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { apiPatch } from '../api/client.js';
+
+// The simulator is only loaded in development. In a production build,
+// import.meta.env.DEV is the constant false, so this becomes `null` and the
+// bundler drops the import() entirely: DevSimulator.jsx is not shipped.
+const DevSimulator = import.meta.env.DEV ? lazy(() => import('./DevSimulator.jsx')) : null;
 
 const WAKE_LOCK_TEXT = {
   on: 'The screen will stay on while you share.',
@@ -76,6 +81,12 @@ export default function DriverControls({ ride, onRideChange, sharing }) {
         Keep this page open. Sharing stops if you close the tab, switch away for long, or lock your phone; riders will
         then see "Location paused".
       </p>
+
+      {DevSimulator && (
+        <Suspense fallback={null}>
+          <DevSimulator line={ride.path.coordinates} sendPosition={sharing.sendPosition} onStart={sharing.stop} />
+        </Suspense>
+      )}
 
       <button type="button" className="danger" onClick={endRide} disabled={busy}>End ride</button>
     </div>
